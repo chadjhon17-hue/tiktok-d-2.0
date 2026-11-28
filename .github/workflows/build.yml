@@ -1,0 +1,257 @@
+
+name: Build tiktok-d
+
+on:
+  workflow_dispatch:
+  push:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Create Android project
+        run: |
+          mkdir -p app/src/main/java/com/example/tiktokd
+          mkdir -p app/src/main/res/values
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "tiktok-d"
+          include(":app")
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+          }
+          EOF
+
+          cat > gradle.properties <<'EOF'
+          android.useAndroidX=true
+          org.gradle.jvmargs=-Xmx2048m
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.example.tiktokd'
+              compileSdk 35
+
+              defaultConfig {
+                  applicationId 'com.example.tiktokd'
+                  minSdk 23
+                  targetSdk 35
+                  versionCode 1
+                  versionName '1.0'
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:theme="@android:style/Theme.Material.NoActionBar"
+                  android:label="tiktok-d"
+                  android:usesCleartextTraffic="false">
+                  <activity
+                      android:name="com.example.tiktokd.MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/example/tiktokd/MainActivity.java <<'EOF'
+          package com.example.tiktokd;
+
+          import android.app.*;
+          import android.os.*;
+          import android.graphics.Color;
+          import android.graphics.Typeface;
+          import android.graphics.drawable.GradientDrawable;
+          import android.view.*;
+          import android.widget.*;
+
+          public class MainActivity extends Activity {
+
+              LinearLayout root;
+              boolean glass = true;
+
+              int bg = Color.rgb(8,8,15);
+              int purple = Color.rgb(145,70,255);
+
+              GradientDrawable shape(int color, int radius) {
+                  GradientDrawable d = new GradientDrawable();
+                  d.setColor(color);
+                  d.setCornerRadius(radius);
+                  return d;
+              }
+
+              TextView text(String value, int size) {
+                  TextView t = new TextView(this);
+                  t.setText(value);
+                  t.setTextColor(Color.WHITE);
+                  t.setTextSize(size);
+                  t.setGravity(Gravity.CENTER);
+                  return t;
+              }
+
+              LinearLayout vertical() {
+                  LinearLayout l = new LinearLayout(this);
+                  l.setOrientation(LinearLayout.VERTICAL);
+                  return l;
+              }
+
+              LinearLayout horizontal() {
+                  LinearLayout l = new LinearLayout(this);
+                  l.setOrientation(LinearLayout.HORIZONTAL);
+                  l.setGravity(Gravity.CENTER);
+                  return l;
+              }
+
+              @Override
+              public void onCreate(Bundle saved) {
+                  super.onCreate(saved);
+                  getWindow().setStatusBarColor(bg);
+                  getWindow().setNavigationBarColor(bg);
+                  showHome();
+              }
+
+              void showHome() {
+                  root = vertical();
+                  root.setBackgroundColor(bg);
+                  root.setPadding(18,16,18,14);
+
+                  TextView title = text("tiktok-d",26);
+                  title.setTypeface(null,Typeface.BOLD);
+                  title.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);
+                  root.addView(title,new LinearLayout.LayoutParams(-1,60));
+
+                  TextView tabs = text("Following                  FOR YOU",18);
+                  root.addView(tabs,new LinearLayout.LayoutParams(-1,55));
+
+                  FrameLayout video = new FrameLayout(this);
+                  video.setBackground(shape(Color.rgb(30,20,50),30));
+                  video.setClipToOutline(true);
+
+                  TextView content = text(
+                      "✦\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n" +
+                      "Your video feed\n\nBuild your own experience",
+                      24);
+                  content.setTypeface(null,Typeface.BOLD);
+                  video.addView(content);
+
+                  LinearLayout.LayoutParams vp =
+                      new LinearLayout.LayoutParams(-1,0,1);
+                  vp.setMargins(0,10,0,14);
+                  root.addView(video,vp);
+
+                  LinearLayout bar = horizontal();
+                  bar.setPadding(8,12,8,12);
+
+                  if(glass) {
+                      bar.setBackground(shape(
+                          Color.argb(190,40,40,65),50));
+                  } else {
+                      bar.setBackground(shape(bg,50));
+                  }
+
+                  String[] labels = {"⌂\nHome","◉\nDiscover",
+                      "+\nCreate","♡\nInbox","◯\nProfile"};
+
+                  for(String label:labels) {
+                      TextView item = text(label,15);
+                      item.setTypeface(null,Typeface.BOLD);
+                      bar.addView(item,new LinearLayout.LayoutParams(0,64,1));
+                  }
+
+                  root.addView(bar,new LinearLayout.LayoutParams(-1,80));
+
+                  TextView settings = text("⚙  Glass Bar Settings",16);
+                  settings.setBackground(shape(purple,40));
+                  settings.setPadding(10,15,10,15);
+                  settings.setOnClickListener(v -> openSettings());
+
+                  LinearLayout.LayoutParams sp =
+                      new LinearLayout.LayoutParams(-1,60);
+                  sp.setMargins(0,12,0,0);
+                  root.addView(settings,sp);
+
+                  setContentView(root);
+              }
+
+              void openSettings() {
+                  LinearLayout panel = vertical();
+                  panel.setPadding(24,20,24,20);
+                  panel.setBackground(shape(Color.rgb(25,25,40),30));
+
+                  TextView heading = text("tiktok-d Settings",22);
+                  heading.setTypeface(null,Typeface.BOLD);
+                  panel.addView(heading);
+
+                  Switch sw = new Switch(this);
+                  sw.setText("Glass Bar");
+                  sw.setTextColor(Color.WHITE);
+                  sw.setChecked(glass);
+                  sw.setPadding(8,25,8,25);
+                  sw.setOnCheckedChangeListener((b,checked)->{
+                      glass = checked;
+                      showHome();
+                  });
+                  panel.addView(sw);
+
+                  TextView info = text(
+                      "Glass navigation prototype\n\n" +
+                      "This is a starter interface.\n" +
+                      "Feed, accounts and video uploads\n" +
+                      "are not connected yet.",16);
+                  panel.addView(info);
+
+                  new AlertDialog.Builder(this)
+                      .setView(panel)
+                      .setPositiveButton("Close",null)
+                      .show();
+              }
+          }
+          EOF
+
+      - name: Build APK
+        run: gradle assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: tiktok-d
+          path: app/build/outputs/apk/debug/app-debug.apk
