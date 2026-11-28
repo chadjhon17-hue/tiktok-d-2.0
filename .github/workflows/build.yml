@@ -39,5 +39,5 @@ jobs:
           tag_name: tiktok-d-v1
           name: tiktok-d v1
           body: First Android build of tiktok-d
-          files: app/build/outputs/apk/debug/app-debug.apk
+          files: "**/build/outputs/apk/debug/*.apk"
           fail_on_unmatched_files: true
