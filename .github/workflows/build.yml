@@ -1,282 +1,37 @@
 
-name: Build tiktok-d
+name: Build and Release tiktok-d
 
 on:
-  push:
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+      - name: Setup Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: gradle/actions/setup-gradle@v4
-
-      - name: Create Android project
-        run: |
-          mkdir -p app/src/main/java/com/example/tiktokd
-
-          cat > settings.gradle <<'EOF'
-          pluginManagement {
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
-          }
-          dependencyResolutionManagement {
-              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-          }
-          rootProject.name = 'tiktok-d'
-          include ':app'
-          EOF
-
-          cat > build.gradle <<'EOF'
-          plugins {
-              id 'com.android.application' version '8.7.3' apply false
-          }
-          EOF
-
-          cat > gradle.properties <<'EOF'
-          android.useAndroidX=true
-          org.gradle.jvmargs=-Xmx2048m
-          EOF
-
-          cat > app/build.gradle <<'EOF'
-          plugins {
-              id 'com.android.application'
-          }
-
-          android {
-              namespace 'com.example.tiktokd'
-              compileSdk 35
-
-              defaultConfig {
-                  applicationId 'com.example.tiktokd'
-                  minSdk 23
-                  targetSdk 35
-                  versionCode 1
-                  versionName '1.0'
-              }
-          }
-          EOF
-
-          cat > app/src/main/AndroidManifest.xml <<'EOF'
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <application
-                  android:theme="@android:style/Theme.Material.NoActionBar"
-                  android:label="tiktok-d"
-                  android:allowBackup="false">
-
-                  <activity
-                      android:name="com.example.tiktokd.MainActivity"
-                      android:exported="true">
-
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN"/>
-                          <category android:name="android.intent.category.LAUNCHER"/>
-                      </intent-filter>
-
-                  </activity>
-              </application>
-          </manifest>
-          EOF
-
-          cat > app/src/main/java/com/example/tiktokd/MainActivity.java <<'EOF'
-          package com.example.tiktokd;
-
-          import android.app.*;
-          import android.os.*;
-          import android.graphics.Color;
-          import android.graphics.Typeface;
-          import android.graphics.drawable.GradientDrawable;
-          import android.view.*;
-          import android.widget.*;
-
-          public class MainActivity extends Activity {
-              int bg = Color.rgb(8,8,14);
-              int accent = Color.rgb(145,65,255);
-              boolean glass = true;
-              String current = "Home";
-
-              GradientDrawable rounded(int color,int radius) {
-                  GradientDrawable d = new GradientDrawable();
-                  d.setColor(color);
-                  d.setCornerRadius(radius);
-                  return d;
-              }
-
-              TextView label(String s,int size,int color) {
-                  TextView t = new TextView(this);
-                  t.setText(s);
-                  t.setTextSize(size);
-                  t.setTextColor(color);
-                  return t;
-              }
-
-              LinearLayout vertical() {
-                  LinearLayout l = new LinearLayout(this);
-                  l.setOrientation(LinearLayout.VERTICAL);
-                  return l;
-              }
-
-              LinearLayout horizontal() {
-                  LinearLayout l = new LinearLayout(this);
-                  l.setOrientation(LinearLayout.HORIZONTAL);
-                  l.setGravity(Gravity.CENTER);
-                  return l;
-              }
-
-              @Override
-              public void onCreate(Bundle b) {
-                  super.onCreate(b);
-                  render();
-              }
-
-              void render() {
-                  getWindow().setStatusBarColor(bg);
-                  getWindow().setNavigationBarColor(bg);
-
-                  LinearLayout root = vertical();
-                  root.setBackgroundColor(bg);
-                  root.setPadding(16,12,16,12);
-
-                  TextView brand = label("tiktok-d",26,Color.WHITE);
-                  brand.setTypeface(null,Typeface.BOLD);
-                  root.addView(brand,new LinearLayout.LayoutParams(-1,54));
-
-                  LinearLayout tabs = horizontal();
-                  for(String s:new String[]{"Following","For You"}) {
-                      TextView t = label(s,16,Color.WHITE);
-                      t.setGravity(Gravity.CENTER);
-                      tabs.addView(t,new LinearLayout.LayoutParams(0,46,1));
-                  }
-                  root.addView(tabs);
-
-                  FrameLayout feed = new FrameLayout(this);
-                  feed.setBackground(rounded(Color.rgb(29,18,49),24));
-
-                  LinearLayout center = vertical();
-                  center.setGravity(Gravity.CENTER);
-
-                  TextView symbol = label("✦",50,accent);
-                  symbol.setGravity(Gravity.CENTER);
-                  center.addView(symbol);
-
-                  TextView placeholder = label(
-                      "Video feed placeholder\n\n" +
-                      "Add your own videos to the project",
-                      20,Color.WHITE);
-                  placeholder.setGravity(Gravity.CENTER);
-                  center.addView(placeholder);
-
-                  feed.addView(center,new FrameLayout.LayoutParams(-1,-1));
-
-                  LinearLayout.LayoutParams fp =
-                      new LinearLayout.LayoutParams(-1,0,1);
-                  fp.setMargins(0,10,0,14);
-                  root.addView(feed,fp);
-
-                  LinearLayout nav = horizontal();
-                  nav.setPadding(8,10,8,10);
-                  nav.setBackground(rounded(
-                      glass?Color.argb(215,48,44,70):
-                      Color.rgb(22,22,28),32));
-
-                  String[] names = {
-                      "Home","Discover","Create","Inbox","Profile"
-                  };
-                  String[] icons = {"⌂","◉","＋","♡","◯"};
-
-                  for(int i=0;i<names.length;i++) {
-                      final String name = names[i];
-
-                      LinearLayout item = vertical();
-                      item.setGravity(Gravity.CENTER);
-
-                      TextView icon = label(icons[i],24,Color.WHITE);
-                      icon.setGravity(Gravity.CENTER);
-
-                      TextView txt = label(name,12,Color.WHITE);
-                      txt.setGravity(Gravity.CENTER);
-
-                      item.addView(icon);
-                      item.addView(txt);
-
-                      item.setOnClickListener(v -> {
-                          current=name;
-                          render();
-
-                          if(name.equals("Create") ||
-                             name.equals("Inbox") ||
-                             name.equals("Discover") ||
-                             name.equals("Profile")) {
-                              new AlertDialog.Builder(this)
-                                  .setTitle(name)
-                                  .setMessage(name+" prototype")
-                                  .setPositiveButton("OK",null)
-                                  .show();
-                          }
-                      });
-
-                      nav.addView(item,
-                          new LinearLayout.LayoutParams(0,62,1));
-                  }
-
-                  root.addView(nav,
-                      new LinearLayout.LayoutParams(-1,78));
-
-                  TextView settings = label("⚙ Settings",16,Color.WHITE);
-                  settings.setGravity(Gravity.CENTER);
-                  settings.setBackground(rounded(accent,28));
-                  settings.setPadding(12,12,12,12);
-                  settings.setOnClickListener(v -> openSettings());
-
-                  LinearLayout.LayoutParams sl =
-                      new LinearLayout.LayoutParams(-1,52);
-                  sl.setMargins(0,12,0,0);
-                  root.addView(settings,sl);
-
-                  setContentView(root);
-              }
-
-              void openSettings() {
-                  Switch sw = new Switch(this);
-                  sw.setText("Glass navigation bar");
-                  sw.setTextColor(Color.WHITE);
-                  sw.setChecked(glass);
-                  sw.setPadding(20,20,20,20);
-
-                  sw.setOnCheckedChangeListener((v,c)->{
-                      glass=c;
-                      render();
-                  });
-
-                  new AlertDialog.Builder(this)
-                      .setTitle("tiktok-d Settings")
-                      .setView(sw)
-                      .setPositiveButton("Close",null)
-                      .show();
-              }
-          }
-          EOF
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Build APK
         run: gradle assembleDebug
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
         with:
-          name: tiktok-d-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          tag_name: tiktok-d-v1
+          name: tiktok-d v1
+          body: First Android build of tiktok-d
+          files: app/build/outputs/apk/debug/app-debug.apk
+          fail_on_unmatched_files: true
