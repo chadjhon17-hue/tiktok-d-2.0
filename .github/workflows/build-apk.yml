@@ -4,7 +4,9 @@ name: Build TikTok-D APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
+    branches:
+      - main
+      - master
 
 permissions:
   contents: read
@@ -14,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up Java 17
@@ -27,25 +29,40 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           cmdline-tools-version: 'latest'
-          packages: platforms;android-35,build-tools;35.0.0
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Verify project
+      - name: Verify Android project
         run: |
           test -f android/settings.gradle
+          test -f android/build.gradle
           test -f android/app/build.gradle
-          echo "Android project found"
+          test -f android/app/src/main/AndroidManifest.xml
+          echo "Android project found."
 
-      - name: Build APK
-        run: gradle -p android assembleDebug
+      - name: Build TikTok-D APK
+        run: |
+          gradle -p android assembleDebug --stacktrace
 
-      - name: Upload APK
+      - name: Verify APK
+        run: |
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -f "$APK" ]; then
+            echo "ERROR: APK was not generated."
+            exit 1
+          fi
+          ls -lh "$APK"
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: TikTok-D-APK
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
