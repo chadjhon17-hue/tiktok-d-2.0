@@ -23,21 +23,52 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.7'
+          gradle-version: '8.9'
 
       - name: Extract TikTok-D project
         run: |
-          unzip TikTokD-NoFirebase.zip -d extracted
+          set -e
+          mkdir -p extracted
+          unzip -o "TikTokD-NoFirebase-FIX1(2).zip" -d extracted
+
+      - name: Find Android project
+        run: |
+          set -e
+          PROJECT_DIR=$(find extracted -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit | xargs -r dirname)
+
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "ERROR: Android Gradle project not found."
+            find extracted -maxdepth 4 -type f
+            exit 1
+          fi
+
+          echo "ANDROID_PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Found project: $PROJECT_DIR"
 
       - name: Build Android APK
-        working-directory: extracted/TikTokD-NoFirebase
-        run: gradle assembleDebug
+        run: |
+          gradle -p "$ANDROID_PROJECT_DIR" assembleDebug
+
+      - name: Find APK
+        run: |
+          APK=$(find "$ANDROID_PROJECT_DIR" -type f -path '*/build/outputs/apk/debug/*.apk' -print -quit)
+
+          if [ -z "$APK" ]; then
+            echo "ERROR: APK was not generated."
+            exit 1
+          fi
+
+          echo "APK_PATH=$APK" >> "$GITHUB_ENV"
 
       - name: Save APK
         uses: actions/upload-artifact@v4
         with:
           name: TikTok-D-APK
-          path: extracted/TikTokD-NoFirebase/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.APK_PATH }}
+          if-no-files-found: error
