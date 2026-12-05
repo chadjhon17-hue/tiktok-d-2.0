@@ -25,17 +25,20 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
-
-      - name: Install Android packages
-        run: |
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKMANAGER" --licenses || true
-          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+        with:
+          cmdline-tools-version: 'latest'
+          packages: platforms;android-35,build-tools;35.0.0
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+
+      - name: Verify project
+        run: |
+          test -f android/settings.gradle
+          test -f android/app/build.gradle
+          echo "Android project found"
 
       - name: Build APK
         run: gradle -p android assembleDebug
