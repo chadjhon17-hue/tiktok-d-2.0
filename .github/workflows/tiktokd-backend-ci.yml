@@ -1,0 +1,153 @@
+name: tiktokD backend checks
+
+on:
+  push:
+    branches:
+      - rebuild-tiktokD
+    paths:
+      - "backend/**"
+      - "render.yaml"
+      - ".github/workflows/tiktokd-backend-ci.yml"
+  pull_request:
+    branches:
+      - rebuild-tiktokD
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-smoke-test:
+    runs-on: ubuntu-latest
+    env:
+      TIKTOKD_DATA_DIR: /tmp/tiktokd-backend-test
+      SECRET_KEY: test-only-secret-key
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
+
+      - name: Compile backend
+        run: python -m py_compile backend/server.py
+
+      - name: Test account, feed, video, social, chat, and notification APIs
+        run: |
+          cd backend
+          python - <<'PY'
+          from io import BytesIO
+          import server
+
+          server.app.config.update(TESTING=True)
+          alice = server.app.test_client()
+          bob = server.app.test_client()
+
+          def register(client, username, email):
+              response = client.post("/register", json={
+                  "username": username,
+                  "email": email,
+                  "password": "test-password-123"
+              })
+              assert response.status_code == 201, response.get_data(as_text=True)
+              payload = response.get_json()
+              assert payload["token"]
+              return payload["token"], payload["user"]
+
+          alice_token, alice_user = register(alice, "alice", "alice@example.test")
+          bob_token, _ = register(bob, "bob", "bob@example.test")
+          alice_headers = {"Authorization": "Bearer " + alice_token}
+          bob_headers = {"Authorization": "Bearer " + bob_token}
+
+          health = alice.get("/health")
+          assert health.status_code == 200, health.get_data(as_text=True)
+
+          uploaded = alice.post(
+              "/videos",
+              headers=alice_headers,
+              data={
+                  "caption": "Backend smoke test",
+                  "video": (BytesIO(b"sample-video-bytes"), "clip.mp4")
+              },
+              content_type="multipart/form-data",
+          )
+          assert uploaded.status_code == 201, uploaded.get_data(as_text=True)
+          video_id = uploaded.get_json()["video"]["id"]
+
+          feed = bob.get("/feed")
+          assert feed.status_code == 200
+          assert feed.get_json()["videos"][0]["id"] == video_id
+
+          liked = bob.post("/likes/" + str(video_id), headers=bob_headers, json={})
+          assert liked.status_code == 200 and liked.get_json()["liked"] is True
+
+          comment = bob.post(
+              "/comments/" + str(video_id),
+              headers=bob_headers,
+              json={"comment": "Nice video"},
+          )
+          assert comment.status_code == 200
+          assert comment.get_json()["comments"][0]["comment"] == "Nice video"
+
+          followed = bob.post("/follow/" + str(alice_user["id"]), headers=bob_headers, json={})
+          assert followed.status_code == 200 and followed.get_json()["following"] is True
+
+          sent = bob.post(
+              "/messages/alice",
+              headers=bob_headers,
+              json={"message": "Hello from the smoke test"},
+          )
+          assert sent.status_code == 201, sent.get_data(as_text=True)
+
+          thread = alice.get("/messages/bob", headers=alice_headers)
+          assert thread.status_code == 200
+          assert thread.get_json()["messages"][0]["body"] == "Hello from the smoke test"
+
+          conversations = alice.get("/messages/conversations", headers=alice_headers)
+          assert conversations.status_code == 200
+          assert conversations.get_json()["conversations"][0]["username"] == "bob"
+
+          profile = alice.get("/profile/alice")
+          assert profile.status_code == 200
+          assert profile.get_json()["stats"]["videos"] == 1
+          assert profile.get_json()["stats"]["followers"] == 1
+
+          search = bob.get("/search?q=alice")
+          assert search.status_code == 200
+          assert search.get_json()["users"][0]["username"] == "alice"
+
+          discover = bob.get("/discover")
+          assert discover.status_code == 200
+          assert discover.get_json()["videos"][0]["id"] == video_id
+
+          notices = alice.get("/notifications", headers=alice_headers)
+          assert notices.status_code == 200
+          kinds = {item["type"] for item in notices.get_json()["notifications"]}
+          assert {"like", "comment", "follow", "message"}.issubset(kinds)
+
+          socket_client = server.socketio.test_client(
+              server.app,
+              auth={"token": bob_token},
+          )
+          assert socket_client.is_connected()
+          socket_client.emit("send_message", {
+              "username": "alice",
+              "message": "Live message smoke test"
+          })
+          events = socket_client.get_received()
+          assert any(event["name"] == "new_message" for event in events)
+          socket_client.disconnect()
+
+          logged_out = bob.post("/logout", headers=bob_headers, json={})
+          assert logged_out.status_code == 200
+          assert bob.get("/me", headers=bob_headers).status_code == 401
+
+          print("Backend smoke test passed.")
+          PY
