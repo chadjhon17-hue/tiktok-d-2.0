@@ -29,12 +29,19 @@ jobs:
           mv extracted/TikTokD-Backend backend
           echo "Backend files:"
           find backend -maxdepth 3 -type f -print
+          mkdir -p extracted-android
+          unzip -oq tiktokD-Android-Project-1.zip -d extracted-android
+          test -f extracted-android/tiktokD-Android-Project/app/src/main/java/com/tiktokd/app/Api.java
+          rm -rf android-source
+          mv extracted-android/tiktokD-Android-Project android-source
+          echo "Android source files:"
+          find android-source/app/src/main -maxdepth 6 -type f -print
       - name: Commit extracted backend
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add backend
+          git add backend android-source
           if git diff --cached --quiet; then
             echo "No backend changes to commit."
           else
