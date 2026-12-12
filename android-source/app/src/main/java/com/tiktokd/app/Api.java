@@ -53,6 +53,14 @@ public final class Api {
     }
     public static JSONObject feed() throws Exception { return request("GET", "/feed", null); }
     public static JSONObject me() throws Exception { return request("GET", "/me", null); }
+    public static JSONObject conversations() throws Exception { return request("GET", "/messages/conversations", null); }
+    public static JSONObject messages(String username) throws Exception {
+        return request("GET", "/messages/" + java.net.URLEncoder.encode(username, "UTF-8"), null);
+    }
+    public static JSONObject sendMessage(String username, String message) throws Exception {
+        JSONObject body = new JSONObject(); body.put("message", message);
+        return request("POST", "/messages/" + java.net.URLEncoder.encode(username, "UTF-8"), body);
+    }
     public static JSONObject like(int videoId) throws Exception { return request("POST", "/likes/" + videoId, new JSONObject()); }
     public static void logout() throws Exception { request("POST", "/logout", new JSONObject()); setToken(""); }
 }
