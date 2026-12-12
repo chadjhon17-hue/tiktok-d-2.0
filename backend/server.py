@@ -174,10 +174,11 @@ if USE_OBJECT_STORAGE:
         aws_secret_access_key=S3_SECRET_ACCESS_KEY,
     )
 
-socket_origins = [v.strip() for v in os.environ.get("SOCKET_ALLOWED_ORIGINS", "*").split(",") if v.strip()]
+socket_origins_env = os.environ.get("SOCKET_ALLOWED_ORIGINS", "").strip()
+socket_origins = [v.strip() for v in socket_origins_env.split(",") if v.strip()] if socket_origins_env else None
 socketio = SocketIO(
     app,
-    cors_allowed_origins=socket_origins or "*",
+    cors_allowed_origins=socket_origins,
     async_mode="threading",
     message_queue=REDIS_URL or None,
     logger=False,
