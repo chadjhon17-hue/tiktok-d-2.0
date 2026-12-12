@@ -77,6 +77,16 @@ def init_db():
       PRIMARY KEY(follower_id, followed_id),
       CHECK(follower_id != followed_id)
     );
+    CREATE TABLE IF NOT EXISTS messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      recipient_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      body TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      CHECK(sender_id != recipient_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_messages_pair
+      ON messages(sender_id, recipient_id, id);
     """)
     conn.commit()
     conn.close()
@@ -263,6 +273,66 @@ def comments(video_id):
     return jsonify({"success": True, "comments": [
         {"id": r["id"], "user_id": r["user_id"], "username": r["username"],
          "comment": r["body"], "created_at": r["created_at"]} for r in rows]})
+
+@app.get("/messages/conversations")
+@login_required
+def message_conversations():
+    rows = db().execute("""
+      SELECT u.id AS user_id, u.username,
+        m.body AS last_message, m.created_at,
+        m.sender_id,
+        (SELECT COUNT(*) FROM messages unread
+         WHERE unread.sender_id=u.id AND unread.recipient_id=? ) AS unread_count
+      FROM users u
+      JOIN messages m ON m.id = (
+        SELECT MAX(m2.id) FROM messages m2
+        WHERE (m2.sender_id=? AND m2.recipient_id=u.id)
+           OR (m2.sender_id=u.id AND m2.recipient_id=?)
+      )
+      WHERE u.id != ?
+      ORDER BY m.id DESC
+    """, (g.user["id"], g.user["id"], g.user["id"], g.user["id"])).fetchall()
+    return jsonify({"success": True, "conversations": [
+      {"user_id": r["user_id"], "username": r["username"],
+       "last_message": r["last_message"], "created_at": r["created_at"],
+       "sent_by_me": r["sender_id"] == g.user["id"],
+       "unread_count": r["unread_count"]} for r in rows
+    ]})
+
+@app.route("/messages/<username>", methods=["GET", "POST"])
+@login_required
+def message_thread(username):
+    other = db().execute("SELECT id, username FROM users WHERE lower(username)=lower(?)",
+                         (username,)).fetchone()
+    if other is None:
+        return error("That user was not found.", 404)
+    if other["id"] == g.user["id"]:
+        return error("You cannot message your own account.")
+    if request.method == "POST":
+        data = request.get_json(silent=True) or request.form
+        body = str(data.get("message") or data.get("body") or "").strip()
+        if not body or len(body) > 2000:
+            return error("Message must be 1–2000 characters.")
+        cur = db().execute(
+          "INSERT INTO messages(sender_id,recipient_id,body,created_at) VALUES(?,?,?,?)",
+          (g.user["id"], other["id"], body, now()))
+        db().commit()
+        row = db().execute("SELECT * FROM messages WHERE id=?", (cur.lastrowid,)).fetchone()
+        return jsonify({"success": True, "message": {
+          "id": row["id"], "sender_id": row["sender_id"],
+          "recipient_id": row["recipient_id"], "body": row["body"],
+          "created_at": row["created_at"], "sent_by_me": True
+        }}), 201
+    rows = db().execute("""
+      SELECT * FROM messages
+      WHERE (sender_id=? AND recipient_id=?) OR (sender_id=? AND recipient_id=?)
+      ORDER BY id ASC LIMIT 500
+    """, (g.user["id"], other["id"], other["id"], g.user["id"])).fetchall()
+    return jsonify({"success": True, "user": {"id": other["id"], "username": other["username"]},
+      "messages": [{"id": r["id"], "sender_id": r["sender_id"],
+        "recipient_id": r["recipient_id"], "body": r["body"],
+        "created_at": r["created_at"], "sent_by_me": r["sender_id"] == g.user["id"]}
+        for r in rows]})
 
 @app.get("/profile/<username>")
 def profile(username):
