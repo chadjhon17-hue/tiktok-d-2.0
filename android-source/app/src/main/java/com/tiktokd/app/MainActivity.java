@@ -213,6 +213,10 @@ public class MainActivity extends Activity {
     }
 
     private void openPage(int selected) {
+        if (selected == 1) {
+            startActivity(new android.content.Intent(this, TikTokConnectActivity.class));
+            return;
+        }
         if (selected == 0) { showFeed(); return; }
         page = selected;
         String heading = selected == 1 ? "Discover" : selected == 2 ? "Upload" : selected == 3 ? "Inbox" : "Profile";
