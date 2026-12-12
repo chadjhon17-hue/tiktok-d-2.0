@@ -2,6 +2,8 @@ name: Build tiktokD APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
   push:
     branches: [main, master, rebuild-tiktokD]
 
@@ -41,7 +43,7 @@ jobs:
           test -f "$ARCHIVE" || { echo "Missing $ARCHIVE"; exit 1; }
           mkdir -p extracted
           unzip -o "$ARCHIVE" -d extracted
-          SETTINGS="$(find extracted -name settings.gradle -o -name settings.gradle.kts | head -n 1)"
+          SETTINGS="$(find extracted \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)"
           test -n "$SETTINGS" || { echo "No Gradle settings file found in Android archive"; find extracted -maxdepth 4 -type f | head -100; exit 1; }
           PROJECT_DIR="$(dirname "$SETTINGS")"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
