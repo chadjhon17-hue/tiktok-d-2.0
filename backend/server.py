@@ -10,9 +10,11 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 
 BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = BASE_DIR / "tiktokd.db"
-UPLOAD_DIR = BASE_DIR / "uploads"
-UPLOAD_DIR.mkdir(exist_ok=True)
+DATA_DIR = Path(os.environ.get("TIKTOKD_DATA_DIR", str(BASE_DIR)))
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+DB_PATH = DATA_DIR / "tiktokd.db"
+UPLOAD_DIR = DATA_DIR / "uploads"
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 150 * 1024 * 1024  # 150 MB per upload
@@ -78,6 +80,10 @@ def init_db():
     """)
     conn.commit()
     conn.close()
+
+# Gunicorn imports this module instead of running it as __main__.
+# Initialize the SQLite schema during import so API routes can use it.
+init_db()
 
 def now():
     return datetime.now(timezone.utc).isoformat()
