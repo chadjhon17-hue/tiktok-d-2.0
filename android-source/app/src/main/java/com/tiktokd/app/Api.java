@@ -8,7 +8,7 @@ import java.nio.charset.StandardCharsets;
 
 public final class Api {
     // Replace this with your deployed HTTPS backend address.
-    public static final String API_BASE_URL = "https://YOUR-BACKEND-HOST.example";
+    public static final String API_BASE_URL = "https://tiktokd-backend-chadjhon17.onrender.com";
     private static String token = "";
     private Api() {}
     public static void setToken(String value) { token = value == null ? "" : value; }
