@@ -57,6 +57,16 @@ jobs:
             find "$PROJECT_DIR/app/src/main/res/values" -name 'strings.xml' -exec sed -i 's/TikTok-D/tiktokD/g; s/TikTok D/tiktokD/g' {} +
           fi
           grep -n 'android:label' "$MANIFEST" || true
+          API_FILE="$PROJECT_DIR/app/src/main/java/com/tiktokd/app/Api.java"
+          if [ -f "$API_FILE" ]; then
+            sed -i 's#https://YOUR-BACKEND-HOST.example#https://tiktokd-backend-chadjhon17.onrender.com#g' "$API_FILE"
+            echo "Configured Android API URL:"
+            grep -n 'API_BASE_URL' "$API_FILE"
+          else
+            echo "Api.java not found at expected package path"
+            find "$PROJECT_DIR/app/src/main/java" -name Api.java -print
+            exit 1
+          fi
 
       - name: Build debug APK
         run: gradle -p "$PROJECT_DIR" --no-daemon assembleDebug --stacktrace
