@@ -224,8 +224,7 @@ public class MainActivity extends Activity {
             TextView msg = text("Share a video with the tiktokD community. Video upload is the next feature to connect.", 16, muted);
             content.addView(msg);
         } else if (selected == 3) {
-            TextView msg = text("You're all caught up. Notifications will appear here when that feature is added.", 16, muted);
-            content.addView(msg);
+            showInbox();
         } else {
             TextView name = text("@" + currentUsername, 20, white);
             name.setPadding(0, dp(14), 0, dp(14)); content.addView(name);
@@ -242,6 +241,139 @@ public class MainActivity extends Activity {
                 });
             });
         }
+    }
+
+    private void showInbox() {
+        content.removeAllViews();
+        TextView title = text("Messages", 24, white);
+        content.addView(title, new LinearLayout.LayoutParams(-1, dp(44)));
+        LinearLayout start = new LinearLayout(this);
+        start.setOrientation(LinearLayout.HORIZONTAL);
+        EditText person = field("Enter someone's exact username", false);
+        start.addView(person, new LinearLayout.LayoutParams(0, dp(52), 1));
+        Button open = button("CHAT");
+        start.addView(open, new LinearLayout.LayoutParams(dp(88), dp(52)));
+        content.addView(start);
+        open.setOnClickListener(v -> {
+            String name = person.getText().toString().trim();
+            if (name.isEmpty()) {
+                Toast.makeText(this, "Enter a username first.", Toast.LENGTH_SHORT).show();
+            } else openThread(name);
+        });
+        TextView label = text("Recent conversations", 16, muted);
+        label.setPadding(0, dp(18), 0, dp(8));
+        content.addView(label);
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(list);
+        content.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        TextView loading = text("Loading conversations...", 14, muted);
+        list.addView(loading);
+        worker.execute(() -> {
+            try {
+                JSONObject result = Api.conversations();
+                JSONArray rows = result.optJSONArray("conversations");
+                runOnUiThread(() -> {
+                    list.removeAllViews();
+                    if (rows == null || rows.length() == 0) {
+                        list.addView(text("No conversations yet. Enter a username above to start a private chat.", 15, muted));
+                        return;
+                    }
+                    for (int i = 0; i < rows.length(); i++) {
+                        JSONObject row = rows.optJSONObject(i);
+                        if (row == null) continue;
+                        String name = row.optString("username", "");
+                        String preview = row.optString("last_message", "");
+                        boolean mine = row.optBoolean("sent_by_me");
+                        Button item = button("@" + name + "\\n" + (mine ? "You: " : "") + preview);
+                        item.setAllCaps(false);
+                        item.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+                        item.setTextColor(white);
+                        list.addView(item, fullWidth());
+                        item.setOnClickListener(v -> openThread(name));
+                    }
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    list.removeAllViews();
+                    list.addView(text("Couldn't load messages: " + e.getMessage(), 14, muted));
+                });
+            }
+        });
+    }
+
+    private void openThread(String username) {
+        appShell("@" + username);
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout messagesBox = new LinearLayout(this);
+        messagesBox.setOrientation(LinearLayout.VERTICAL);
+        messagesBox.setPadding(0, dp(8), 0, dp(8));
+        scroll.addView(messagesBox);
+        content.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        TextView loading = text("Loading messages...", 14, muted);
+        messagesBox.addView(loading);
+        LinearLayout composer = new LinearLayout(this);
+        composer.setOrientation(LinearLayout.HORIZONTAL);
+        EditText draft = field("Write a message...", false);
+        composer.addView(draft, new LinearLayout.LayoutParams(0, dp(54), 1));
+        Button send = button("SEND");
+        composer.addView(send, new LinearLayout.LayoutParams(dp(86), dp(54)));
+        content.addView(composer);
+        send.setOnClickListener(v -> {
+            String body = draft.getText().toString().trim();
+            if (body.isEmpty()) return;
+            send.setEnabled(false);
+            worker.execute(() -> {
+                try {
+                    Api.sendMessage(username, body);
+                    runOnUiThread(() -> {
+                        draft.setText("");
+                        send.setEnabled(true);
+                        loadThreadMessages(username, messagesBox, scroll);
+                    });
+                } catch (Exception e) {
+                    runOnUiThread(() -> {
+                        send.setEnabled(true);
+                        Toast.makeText(this, "Message not sent: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    });
+                }
+            });
+        });
+        loadThreadMessages(username, messagesBox, scroll);
+    }
+
+    private void loadThreadMessages(String username, LinearLayout box, ScrollView scroll) {
+        worker.execute(() -> {
+            try {
+                JSONObject result = Api.messages(username);
+                JSONArray rows = result.optJSONArray("messages");
+                runOnUiThread(() -> {
+                    box.removeAllViews();
+                    if (rows == null || rows.length() == 0) {
+                        box.addView(text("This is the start of your conversation with @" + username + ".", 14, muted));
+                    } else {
+                        for (int i = 0; i < rows.length(); i++) {
+                            JSONObject row = rows.optJSONObject(i);
+                            if (row == null) continue;
+                            boolean mine = row.optBoolean("sent_by_me");
+                            TextView bubble = text((mine ? "You: " : "@" + username + ": ") + row.optString("body", ""), 15, white);
+                            bubble.setPadding(dp(12), dp(10), dp(12), dp(10));
+                            bubble.setBackgroundColor(mine ? Color.rgb(75,45,60) : Color.rgb(35,35,35));
+                            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
+                            bp.setMargins(0, dp(4), 0, dp(4));
+                            box.addView(bubble, bp);
+                        }
+                    }
+                    scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    box.removeAllViews();
+                    box.addView(text("Couldn't open chat: " + e.getMessage(), 14, muted));
+                });
+            }
+        });
     }
 
     @Override protected void onDestroy() {
