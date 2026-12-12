@@ -214,7 +214,14 @@ public class MainActivity extends Activity {
 
     private void openPage(int selected) {
         if (selected == 1) {
-            startActivity(new android.content.Intent(this, TikTokConnectActivity.class));
+            page = selected;
+            appShell("Discover");
+            TextView info = text("Watch public TikTok videos and open creator profiles from here.", 16, muted);
+            content.addView(info);
+            Button openTikTok = button("WATCH TIKTOK VIDEOS & FIND PEOPLE");
+            content.addView(openTikTok, fullWidth());
+            openTikTok.setOnClickListener(v ->
+                startActivity(new android.content.Intent(this, TikTokConnectActivity.class)));
             return;
         }
         if (selected == 0) { showFeed(); return; }
