@@ -1,0 +1,1 @@
+Backend deployment preparation is automated by the Extract Firebase-free backend workflow. The extracted service source is maintained on the rebuild-tiktokD branch until deployment configuration is verified.
