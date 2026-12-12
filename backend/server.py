@@ -201,11 +201,23 @@ def logout():
 @app.get("/feed")
 def feed():
     viewer = current_user()
-    rows = db().execute("""
-      SELECT videos.*, users.username FROM videos
-      JOIN users ON users.id=videos.user_id
-      ORDER BY videos.id DESC LIMIT 100
-    """).fetchall()
+    if request.args.get("following") == "1":
+        if viewer is None:
+            return error("Sign in required to view your Following feed.", 401)
+        rows = db().execute("""
+          SELECT videos.*, users.username FROM videos
+          JOIN users ON users.id=videos.user_id
+          WHERE videos.user_id IN (
+            SELECT followed_id FROM follows WHERE follower_id=?
+          )
+          ORDER BY videos.id DESC LIMIT 100
+        """, (viewer["id"],)).fetchall()
+    else:
+        rows = db().execute("""
+          SELECT videos.*, users.username FROM videos
+          JOIN users ON users.id=videos.user_id
+          ORDER BY videos.id DESC LIMIT 100
+        """).fetchall()
     return jsonify({"success": True, "videos": [video_json(r, viewer["id"] if viewer else None) for r in rows]})
 
 @app.post("/videos")
