@@ -2,8 +2,10 @@ name: Build tiktokD APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
   push:
-    branches: [main, master]
+    branches: [main, master, rebuild-tiktokD]
 
 permissions:
   contents: read
@@ -11,7 +13,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -22,30 +23,49 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-35 build-tools;35.0.0
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Locate Android project
+      - name: Extract Android project archive
         run: |
-          SETTINGS=$(find . -name settings.gradle \
-            -not -path './.git/*' | head -n 1)
-
-          if [ -z "$SETTINGS" ]; then
-            echo "Android settings.gradle not found"
-            exit 1
-          fi
-
-          PROJECT_DIR=$(dirname "$SETTINGS")
+          set -euo pipefail
+          ARCHIVE="tiktokD-Android-Project-1.zip"
+          test -f "$ARCHIVE" || { echo "Missing $ARCHIVE"; exit 1; }
+          mkdir -p extracted
+          unzip -o "$ARCHIVE" -d extracted
+          SETTINGS="$(find extracted \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)"
+          test -n "$SETTINGS" || { echo "No Gradle settings file found in Android archive"; find extracted -maxdepth 4 -type f | head -100; exit 1; }
+          PROJECT_DIR="$(dirname "$SETTINGS")"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Found project: $PROJECT_DIR"
-
-          test -f "$PROJECT_DIR/app/build.gradle"
+          echo "Android project: $PROJECT_DIR"
+          test -f "$PROJECT_DIR/app/build.gradle" || test -f "$PROJECT_DIR/app/build.gradle.kts"
           test -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
 
-      - name: Build APK
-        run: gradle -p "$PROJECT_DIR" --no-daemon assembleDebug
+      - name: Set app label to tiktokD
+        run: |
+          set -euo pipefail
+          MANIFEST="$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+          sed -i 's/TikTok-D/tiktokD/g; s/TikTok D/tiktokD/g' "$MANIFEST"
+          if [ -d "$PROJECT_DIR/app/src/main/res/values" ]; then
+            find "$PROJECT_DIR/app/src/main/res/values" -name 'strings.xml' -exec sed -i 's/TikTok-D/tiktokD/g; s/TikTok D/tiktokD/g' {} +
+          fi
+          grep -n 'android:label' "$MANIFEST" || true
+
+      - name: Build debug APK
+        run: gradle -p "$PROJECT_DIR" --no-daemon assembleDebug --stacktrace
+
+      - name: Verify APK
+        run: |
+          APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK" || { echo "APK was not generated"; exit 1; }
+          ls -lh "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
