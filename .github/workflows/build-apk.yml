@@ -33,47 +33,23 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Extract Android project archive
+      - name: Verify Android source project
         run: |
           set -euo pipefail
-          ARCHIVE="tiktokD-Android-Project-1.zip"
-          test -f "$ARCHIVE" || { echo "Missing $ARCHIVE"; exit 1; }
-          mkdir -p extracted
-          unzip -o "$ARCHIVE" -d extracted
-          SETTINGS="$(find extracted \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)"
-          test -n "$SETTINGS" || { echo "No Gradle settings file found in Android archive"; find extracted -maxdepth 4 -type f | head -100; exit 1; }
-          PROJECT_DIR="$(dirname "$SETTINGS")"
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Android project: $PROJECT_DIR"
-          test -f "$PROJECT_DIR/app/build.gradle" || test -f "$PROJECT_DIR/app/build.gradle.kts"
+          PROJECT_DIR="android-source"
+          test -f "$PROJECT_DIR/settings.gradle"
+          test -f "$PROJECT_DIR/app/build.gradle"
           test -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
-
-      - name: Set app label to tiktokD
-        run: |
-          set -euo pipefail
-          MANIFEST="$PROJECT_DIR/app/src/main/AndroidManifest.xml"
-          sed -i 's/TikTok-D/tiktokD/g; s/TikTok D/tiktokD/g' "$MANIFEST"
-          if [ -d "$PROJECT_DIR/app/src/main/res/values" ]; then
-            find "$PROJECT_DIR/app/src/main/res/values" -name 'strings.xml' -exec sed -i 's/TikTok-D/tiktokD/g; s/TikTok D/tiktokD/g' {} +
-          fi
-          grep -n 'android:label' "$MANIFEST" || true
-          API_FILE="$PROJECT_DIR/app/src/main/java/com/tiktokd/app/Api.java"
-          if [ -f "$API_FILE" ]; then
-            sed -i 's#https://YOUR-BACKEND-HOST.example#https://tiktokd-backend-chadjhon17.onrender.com#g' "$API_FILE"
-            echo "Configured Android API URL:"
-            grep -n 'API_BASE_URL' "$API_FILE"
-          else
-            echo "Api.java not found at expected package path"
-            find "$PROJECT_DIR/app/src/main/java" -name Api.java -print
-            exit 1
-          fi
+          grep -q 'android:label="tiktokD"' "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+          grep -q 'tiktokd-backend-chadjhon17.onrender.com' "$PROJECT_DIR/app/src/main/java/com/tiktokd/app/Api.java"
+          echo "Building the updated android-source project."
 
       - name: Build debug APK
-        run: gradle -p "$PROJECT_DIR" --no-daemon assembleDebug --stacktrace
+        run: gradle -p android-source --no-daemon assembleDebug --stacktrace
 
       - name: Verify APK
         run: |
-          APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
+          APK="android-source/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK" || { echo "APK was not generated"; exit 1; }
           ls -lh "$APK"
 
@@ -81,5 +57,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: tiktokD-APK
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          path: android-source/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
