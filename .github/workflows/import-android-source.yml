@@ -1,0 +1,62 @@
+name: Import Android source
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/import-android-source.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Extract Android project ZIP
+        run: |
+          test -f tiktokD-Android-Project-1.zip
+          unzip -o tiktokD-Android-Project-1.zip -d .
+          PROJECT_DIR=$(find . -name settings.gradle -not -path './.git/*' -print -quit | xargs dirname)
+          test -n "$PROJECT_DIR"
+          test -f "$PROJECT_DIR/app/build.gradle"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Imported project: $PROJECT_DIR"
+
+      - name: Commit extracted Android source
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add tiktokD-Android-Project
+          if ! git diff --cached --quiet; then
+            git commit -m "Import Android project source from ZIP"
+            git push
+          else
+            echo "Android source is already extracted."
+          fi
+
+      - name: Build debug APK
+        run: gradle -p "$PROJECT_DIR" --no-daemon assembleDebug
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: tiktokD-APK
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
