@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: tiktokd-backend
+    name: tiktokd-backend-chadjhon17
     runtime: python
     plan: free
     branch: rebuild-tiktokD
