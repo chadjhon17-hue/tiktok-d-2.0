@@ -212,6 +212,7 @@ public class MainActivity extends Activity {
         refresh.setOnClickListener(v -> showFeed());
     }
 
+    // Discover launches the official TikTok public-video viewer and creator-profile handoff.
     private void openPage(int selected) {
         if (selected == 1) {
             page = selected;
