@@ -39,6 +39,10 @@ public class MainActivity extends Activity {
     private int videoIndex = 0;
     private boolean followingFeed = false;
     private float touchStartY;
+    private static final int PICK_VIDEO_REQUEST = 4201;
+    private Uri selectedVideoUri;
+    private TextView selectedVideoLabel;
+    private EditText captionDraft;
 
     private int dp(float value) {
         return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
@@ -671,12 +675,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (selected == 2) {
-            appShell("Create");
-            TextView prompt = text("Share a video with the tiktokD community.", 16, muted);
-            content.addView(prompt);
-            TextView next = text("Video upload is being prepared for this version.", 14, muted);
-            next.setPadding(0, dp(12), 0, dp(12));
-            content.addView(next);
+            showCreate();
             return;
         }
         if (selected == 3) {
@@ -688,6 +687,79 @@ public class MainActivity extends Activity {
             appShell("Profile");
             showOwnProfile();
         }
+    }
+
+
+    private void showCreate() {
+        page = 2;
+        appShell("Create");
+        TextView prompt = text("Share a video with the tiktokD community.", 16, muted);
+        content.addView(prompt);
+
+        TextView rules = text("Choose a video from your phone, add a caption, and upload it to your feed.",
+                13, muted);
+        rules.setPadding(0, dp(8), 0, dp(14));
+        content.addView(rules);
+
+        Button choose = button("CHOOSE VIDEO");
+        choose.setTextColor(white);
+        choose.setBackground(shape(panel, 20));
+        content.addView(choose, fullWidth());
+
+        selectedVideoLabel = text(
+                selectedVideoUri == null ? "No video selected." : "Video selected and ready to upload.",
+                14, muted);
+        selectedVideoLabel.setPadding(0, dp(10), 0, dp(10));
+        content.addView(selectedVideoLabel);
+
+        captionDraft = field("Write a caption...");
+        captionDraft.setSingleLine(false);
+        captionDraft.setMinLines(2);
+        content.addView(captionDraft, new LinearLayout.LayoutParams(-1, dp(104)));
+
+        Button upload = button("POST VIDEO");
+        upload.setTextColor(white);
+        upload.setBackground(shape(pink, 24));
+        content.addView(upload, fullWidth());
+
+        choose.setOnClickListener(v -> {
+            Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            picker.addCategory(Intent.CATEGORY_OPENABLE);
+            picker.setType("video/*");
+            try {
+                startActivityForResult(picker, PICK_VIDEO_REQUEST);
+            } catch (Exception e) {
+                Toast.makeText(this, "Video picker couldn't be opened.", Toast.LENGTH_LONG).show();
+            }
+        });
+
+        upload.setOnClickListener(v -> {
+            if (selectedVideoUri == null) {
+                Toast.makeText(this, "Choose a video first.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            String caption = captionDraft.getText().toString().trim();
+            Uri videoUri = selectedVideoUri;
+            upload.setEnabled(false);
+            upload.setText("UPLOADING...");
+            worker.execute(() -> {
+                try {
+                    JSONObject result = Api.uploadVideo(this, videoUri, caption);
+                    JSONObject video = result.optJSONObject("video");
+                    runOnUiThread(() -> {
+                        Toast.makeText(this, "Video posted to tiktokD.", Toast.LENGTH_LONG).show();
+                        selectedVideoUri = null;
+                        showFeed(false);
+                    });
+                } catch (Exception e) {
+                    runOnUiThread(() -> {
+                        upload.setEnabled(true);
+                        upload.setText("POST VIDEO");
+                        Toast.makeText(this, "Upload failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    });
+                }
+            });
+        });
     }
 
     private void showOwnProfile() {
@@ -877,6 +949,17 @@ public class MainActivity extends Activity {
                 });
             }
         });
+    }
+
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PICK_VIDEO_REQUEST && resultCode == RESULT_OK && data != null) {
+            selectedVideoUri = data.getData();
+            if (selectedVideoLabel != null && selectedVideoUri != null) {
+                selectedVideoLabel.setText("Video selected and ready to upload.");
+            }
+        }
     }
 
     @Override protected void onDestroy() {
