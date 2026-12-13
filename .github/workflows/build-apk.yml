@@ -33,6 +33,9 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Generate Gradle wrapper
+        run: gradle -p android-source wrapper --gradle-version 8.9
+
       - name: Verify Android source project
         run: |
           set -euo pipefail
@@ -53,9 +56,23 @@ jobs:
           test -s "$APK" || { echo "APK was not generated"; exit 1; }
           ls -lh "$APK"
 
+      - name: Package complete Android source project
+        run: |
+          set -euo pipefail
+          zip -qr tiktokD-Android-Project.zip android-source \
+            -x 'android-source/.gradle/*' 'android-source/app/build/*'
+          unzip -l tiktokD-Android-Project.zip | head -40
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: tiktokD-APK
           path: android-source/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Upload Android project ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: tiktokD-Android-Project
+          path: tiktokD-Android-Project.zip
           if-no-files-found: error
