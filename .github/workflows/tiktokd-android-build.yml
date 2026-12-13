@@ -1,0 +1,85 @@
+name: Build tiktokD APK and Android project ZIP
+
+on:
+  push:
+    branches:
+      - rebuild-tiktokD
+    paths:
+      - "android-source/**"
+      - ".github/workflows/tiktokd-android-build.yml"
+  pull_request:
+    branches:
+      - rebuild-tiktokD
+    paths:
+      - "android-source/**"
+      - ".github/workflows/tiktokd-android-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-35 build-tools;35.0.0
+          cmdline-tools-version: 12266719
+          accept-android-sdk-licenses: true
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Verify Android project
+        run: |
+          set -euo pipefail
+          test -f android-source/settings.gradle
+          test -f android-source/app/build.gradle
+          test -f android-source/app/src/main/AndroidManifest.xml
+          grep -q 'android:label="tiktokD"' android-source/app/src/main/AndroidManifest.xml
+
+      - name: Generate Gradle wrapper
+        run: gradle -p android-source wrapper --gradle-version 8.9
+
+      - name: Build debug APK
+        run: gradle -p android-source --no-daemon assembleDebug
+
+      - name: Verify APK
+        run: |
+          set -euo pipefail
+          test -s android-source/app/build/outputs/apk/debug/app-debug.apk
+          ls -lh android-source/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Package complete Android source project
+        run: |
+          set -euo pipefail
+          zip -qr tiktokD-Android-Project.zip android-source \
+            -x 'android-source/.gradle/*' 'android-source/app/build/*'
+          unzip -l tiktokD-Android-Project.zip | head -40
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: tiktokD-APK
+          path: android-source/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload Android project ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: tiktokD-Android-Project
+          path: tiktokD-Android-Project.zip
+          if-no-files-found: error
+          retention-days: 90
