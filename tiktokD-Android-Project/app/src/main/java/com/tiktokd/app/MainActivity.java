@@ -7,6 +7,8 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.database.Cursor;
+import android.provider.OpenableColumns;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -39,6 +41,11 @@ public class MainActivity extends Activity {
     private int videoIndex = 0;
     private boolean followingFeed = false;
     private float touchStartY;
+    private static final int PICK_VIDEO = 7101;
+    private static final int RECORD_VIDEO = 7102;
+    private Uri selectedVideoUri;
+    private EditText videoCaption;
+    private TextView selectedVideoLabel;
 
     private int dp(float value) {
         return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
@@ -671,12 +678,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (selected == 2) {
-            appShell("Create");
-            TextView prompt = text("Share a video with the tiktokD community.", 16, muted);
-            content.addView(prompt);
-            TextView next = text("Video upload is being prepared for this version.", 14, muted);
-            next.setPadding(0, dp(12), 0, dp(12));
-            content.addView(next);
+            showCreatePage();
             return;
         }
         if (selected == 3) {
@@ -688,6 +690,118 @@ public class MainActivity extends Activity {
             appShell("Profile");
             showOwnProfile();
         }
+    }
+
+    private void showCreatePage() {
+        appShell("Create");
+        TextView prompt = text("Make something worth watching.", 16, muted);
+        content.addView(prompt);
+        Button record = button("●  Record a video");
+        record.setTextColor(white);
+        record.setBackground(shape(pink, 22));
+        content.addView(record, fullWidth());
+        record.setOnClickListener(v -> {
+            Intent camera = new Intent(android.provider.MediaStore.ACTION_VIDEO_CAPTURE);
+            if (camera.resolveActivity(getPackageManager()) != null) {
+                startActivityForResult(camera, RECORD_VIDEO);
+            } else {
+                Toast.makeText(this, "No video camera app is available.", Toast.LENGTH_LONG).show();
+            }
+        });
+
+        Button choose = button("Choose video from gallery");
+        choose.setTextColor(white);
+        choose.setBackground(shape(panel, 22));
+        content.addView(choose, fullWidth());
+        choose.setOnClickListener(v -> {
+            Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+            pick.setType("video/*");
+            pick.addCategory(Intent.CATEGORY_OPENABLE);
+            startActivityForResult(Intent.createChooser(pick, "Choose a video"), PICK_VIDEO);
+        });
+
+        selectedVideoLabel = text("No video selected yet.", 13, muted);
+        selectedVideoLabel.setPadding(0, dp(12), 0, dp(8));
+        content.addView(selectedVideoLabel);
+        videoCaption = field("Write a caption...", false);
+        videoCaption.setSingleLine(false);
+        videoCaption.setMinHeight(dp(52));
+        content.addView(videoCaption, fullWidth());
+
+        Button publish = button("POST VIDEO");
+        publish.setTextColor(white);
+        publish.setBackground(shape(pink, 22));
+        content.addView(publish, fullWidth());
+        publish.setOnClickListener(v -> publishSelectedVideo());
+
+        View divider = new View(this);
+        divider.setBackgroundColor(Color.rgb(55, 55, 60));
+        LinearLayout.LayoutParams line = new LinearLayout.LayoutParams(-1, dp(1));
+        line.topMargin = dp(22);
+        content.addView(divider, line);
+
+        TextView liveTitle = text("Go LIVE", 22, white);
+        liveTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        liveTitle.setPadding(0, dp(20), 0, dp(6));
+        content.addView(liveTitle);
+        TextView liveInfo = text("Broadcast your gameplay or camera with live chat so viewers can watch in real time.", 14, muted);
+        content.addView(liveInfo);
+        Button live = button("Start a LIVE setup");
+        live.setTextColor(white);
+        live.setBackground(shape(Color.rgb(45, 45, 52), 22));
+        content.addView(live, fullWidth());
+        live.setOnClickListener(v -> showLiveSetup());
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        if (requestCode == PICK_VIDEO || requestCode == RECORD_VIDEO) {
+            selectedVideoUri = data.getData();
+            String name = getDisplayName(selectedVideoUri);
+            if (selectedVideoLabel != null) selectedVideoLabel.setText("Selected: " + name);
+        }
+    }
+
+    private String getDisplayName(Uri uri) {
+        String name = "video selected";
+        try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (index >= 0) name = cursor.getString(index);
+            }
+        } catch (Exception ignored) {}
+        return name;
+    }
+
+    private void publishSelectedVideo() {
+        if (selectedVideoUri == null) {
+            Toast.makeText(this, "Record or choose a video first.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String caption = videoCaption == null ? "" : videoCaption.getText().toString().trim();
+        Toast.makeText(this, "Uploading video...", Toast.LENGTH_SHORT).show();
+        worker.execute(() -> {
+            try {
+                JSONObject result = Api.uploadVideo(getContentResolver(), selectedVideoUri, caption, getDisplayName(selectedVideoUri));
+                runOnUiThread(() -> {
+                    Toast.makeText(this, result.optString("message", "Video uploaded."), Toast.LENGTH_LONG).show();
+                    selectedVideoUri = null;
+                    showFeed(false);
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(this,
+                        "Video upload failed: " + e.getMessage(), Toast.LENGTH_LONG).show());
+            }
+        });
+    }
+
+    private void showLiveSetup() {
+        new AlertDialog.Builder(this)
+                .setTitle("tiktokD LIVE")
+                .setMessage("LIVE needs a secure streaming service and a server-issued room token before viewers can watch. Screen sharing will ask Android for permission each time, and you should close private apps and hide personal notifications before broadcasting. The streaming server is not connected to this project yet, so a live broadcast cannot start until that backend is configured.")
+                .setPositiveButton("OK", null)
+                .show();
     }
 
     private void showOwnProfile() {
