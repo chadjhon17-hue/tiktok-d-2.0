@@ -16,7 +16,7 @@ jobs:
       - name: Checkout project branch
         uses: actions/checkout@v4
         with:
-          ref: rebuild-tiktokD
+          ref: feature/video-creation-live-streaming
           token: ${{ secrets.GITHUB_TOKEN }}
       - name: Extract backend archive
         run: |
@@ -46,5 +46,5 @@ jobs:
             echo "No backend changes to commit."
           else
             git commit -m "Extract Firebase-free Python backend"
-            git push origin HEAD:rebuild-tiktokD
+            git push origin HEAD:feature/video-creation-live-streaming
           fi
