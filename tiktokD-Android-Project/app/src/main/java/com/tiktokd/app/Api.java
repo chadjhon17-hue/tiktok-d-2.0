@@ -115,7 +115,7 @@ public final class Api {
             writePart(out, boundary, "caption", null, caption == null ? "" : caption);
             writePart(out, boundary, "video", filename == null ? "video.mp4" : filename,
                     resolver.openInputStream(uri));
-            out.write(("--" + boundary + "--\\r\\n").getBytes(StandardCharsets.UTF_8));
+            out.write(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
         }
         int code = c.getResponseCode();
         InputStream in = code >= 200 && code < 400 ? c.getInputStream() : c.getErrorStream();
@@ -136,22 +136,22 @@ public final class Api {
 
     private static void writePart(OutputStream out, String boundary, String name, String filename, String value)
             throws Exception {
-        String header = "--" + boundary + "\\r\\nContent-Disposition: form-data; name=\\"" + name + "\\"";
-        if (filename != null) header += "; filename=\\"" + filename.replace("\\"", "") + "\\"";
-        header += "\\r\\n";
-        if (filename != null) header += "Content-Type: video/mp4\\r\\n";
-        header += "\\r\\n";
+        String header = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + name + "\"";
+        if (filename != null) header += "; filename=\"" + filename.replace("\"", "") + "\"";
+        header += "\r\n";
+        if (filename != null) header += "Content-Type: video/mp4\r\n";
+        header += "\r\n";
         out.write(header.getBytes(StandardCharsets.UTF_8));
         if (value != null) out.write(value.getBytes(StandardCharsets.UTF_8));
         else out.write(new byte[0]);
-        out.write("\\r\\n".getBytes(StandardCharsets.UTF_8));
+        out.write("\r\n".getBytes(StandardCharsets.UTF_8));
     }
 
     private static void writePart(OutputStream out, String boundary, String name, String filename, InputStream input)
             throws Exception {
-        String header = "--" + boundary + "\\r\\nContent-Disposition: form-data; name=\\"" + name
-                + "\\"; filename=\\"" + (filename == null ? "video.mp4" : filename.replace("\\"", "")) + "\\""
-                + "\\r\\nContent-Type: video/mp4\\r\\n\\r\\n";
+        String header = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + name
+                + "\"; filename=\"" + (filename == null ? "video.mp4" : filename.replace("\"", "")) + "\""
+                + "\r\nContent-Type: video/mp4\r\n\r\n";
         out.write(header.getBytes(StandardCharsets.UTF_8));
         if (input == null) throw new Exception("Unable to read the selected video.");
         try (InputStream stream = input) {
@@ -159,7 +159,7 @@ public final class Api {
             int count;
             while ((count = stream.read(buffer)) != -1) out.write(buffer, 0, count);
         }
-        out.write("\\r\\n".getBytes(StandardCharsets.UTF_8));
+        out.write("\r\n".getBytes(StandardCharsets.UTF_8));
     }
 
     public static void logout() throws Exception {
