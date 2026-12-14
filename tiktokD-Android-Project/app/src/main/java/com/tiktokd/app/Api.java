@@ -149,6 +149,24 @@ public final class Api {
         return result;
     }
 
+    public static JSONObject startLive(String title) throws Exception {
+        JSONObject body = new JSONObject();
+        body.put("title", title);
+        return request("POST", "/live/start", body);
+    }
+
+    public static JSONObject liveList() throws Exception {
+        return request("GET", "/live", null);
+    }
+
+    public static JSONObject liveToken(String roomId) throws Exception {
+        return request("GET", "/live/" + java.net.URLEncoder.encode(roomId, "UTF-8") + "/token", null);
+    }
+
+    public static JSONObject endLive(String roomId) throws Exception {
+        return request("POST", "/live/" + java.net.URLEncoder.encode(roomId, "UTF-8") + "/end", new JSONObject());
+    }
+
     public static void logout() throws Exception {
         request("POST", "/logout", new JSONObject());
         setToken("");
