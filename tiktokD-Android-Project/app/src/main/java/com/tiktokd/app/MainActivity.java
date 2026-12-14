@@ -744,19 +744,6 @@ public class MainActivity extends Activity {
                 }
             });
         });
-    }
-
-    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == 4102 && resultCode == RESULT_OK && data != null && data.getData() != null) {
-            selectedVideoUri = data.getData();
-            try {
-                getContentResolver().takePersistableUriPermission(selectedVideoUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            } catch (Exception ignored) {}
-            if (uploadStatus != null) uploadStatus.setText("Video selected. Add a caption and tap POST VIDEO.");
-            Toast.makeText(this, "Video selected.", Toast.LENGTH_SHORT).show();
-        }
-    }
 
         Button goLive = button("GO LIVE  •  Camera or gameplay");
         goLive.setTextColor(white);
@@ -773,6 +760,18 @@ public class MainActivity extends Activity {
         watchLive.setBackground(shape(panel, 22));
         content.addView(watchLive, fullWidth());
         watchLive.setOnClickListener(v -> showLiveList());
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == 4102 && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            selectedVideoUri = data.getData();
+            try {
+                getContentResolver().takePersistableUriPermission(selectedVideoUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (Exception ignored) {}
+            if (uploadStatus != null) uploadStatus.setText("Video selected. Add a caption and tap POST VIDEO.");
+            Toast.makeText(this, "Video selected.", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void showLiveList() {
