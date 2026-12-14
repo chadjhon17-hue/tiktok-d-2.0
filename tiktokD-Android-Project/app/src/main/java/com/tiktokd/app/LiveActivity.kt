@@ -25,7 +25,6 @@ import io.livekit.android.room.track.screencapture.ScreenCaptureParams
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.flow.collect
 import org.json.JSONObject
 
 class LiveActivity : ComponentActivity() {
@@ -169,14 +168,6 @@ class LiveActivity : ComponentActivity() {
         val liveRoom = LiveKit.create(applicationContext)
         room = liveRoom
         liveRoom.initVideoRenderer(renderer)
-        lifecycleScope.launch {
-            liveRoom.events.collect { event: RoomEvent ->
-                if (event is RoomEvent.TrackSubscribed) {
-                    val track = event.track
-                    if (track is VideoTrack) track.addRenderer(renderer)
-                }
-            }
-        }
         try {
             liveRoom.connect(data.getString("server_url"), data.getString("token"))
             if (publishing) {
