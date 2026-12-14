@@ -1,7 +1,7 @@
 package com.tiktokd.app
 
 import android.Manifest
-import android.app.Activity
+import androidx.activity.ComponentActivity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
@@ -25,9 +25,10 @@ import io.livekit.android.room.track.screencapture.ScreenCaptureParams
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.collect
 import org.json.JSONObject
 
-class LiveActivity : Activity() {
+class LiveActivity : ComponentActivity() {
     private var room: Room? = null
     private var roomId = ""
     private var host = false
