@@ -790,7 +790,7 @@ public class MainActivity extends Activity {
                     String[] ids = new String[rows.length()];
                     for (int i = 0; i < rows.length(); i++) {
                         JSONObject item = rows.optJSONObject(i);
-                        labels[i] = "● LIVE  @" + item.optString("username") + "\\n" + item.optString("title");
+                        String liveTitle = item.optString("title").trim();\n                        if (liveTitle.isEmpty()) liveTitle = "Live now";\n                        labels[i] = "● LIVE  @" + item.optString("username") + "\\n" + liveTitle;
                         ids[i] = item.optString("room_id");
                     }
                     new AlertDialog.Builder(this).setTitle("Watch a live broadcast")
