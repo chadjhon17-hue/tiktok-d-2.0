@@ -10,9 +10,9 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 
 BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = BASE_DIR / "tiktokd.db"
-UPLOAD_DIR = BASE_DIR / "uploads"
-UPLOAD_DIR.mkdir(exist_ok=True)
+DB_PATH = Path(os.environ.get("TIKTOKD_DB_PATH", str(BASE_DIR / "tiktokd.db")))
+UPLOAD_DIR = Path(os.environ.get("TIKTOKD_UPLOAD_DIR", str(BASE_DIR / "uploads")))
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 150 * 1024 * 1024  # 150 MB per upload
@@ -78,6 +78,10 @@ def init_db():
     """)
     conn.commit()
     conn.close()
+
+# Gunicorn imports this module instead of running it as __main__.
+# Initialize the schema at import time so the first API request works on Render.
+init_db()
 
 def now():
     return datetime.now(timezone.utc).isoformat()
@@ -185,11 +189,23 @@ def logout():
 @app.get("/feed")
 def feed():
     viewer = current_user()
-    rows = db().execute("""
-      SELECT videos.*, users.username FROM videos
-      JOIN users ON users.id=videos.user_id
-      ORDER BY videos.id DESC LIMIT 100
-    """).fetchall()
+    if request.args.get("following", "").lower() in {"1", "true", "yes"}:
+        if viewer is None:
+            rows = []
+        else:
+            rows = db().execute("""
+              SELECT videos.*, users.username FROM videos
+              JOIN users ON users.id=videos.user_id
+              JOIN follows ON follows.followed_id=videos.user_id
+              WHERE follows.follower_id=?
+              ORDER BY videos.id DESC LIMIT 100
+            """, (viewer["id"],)).fetchall()
+    else:
+        rows = db().execute("""
+          SELECT videos.*, users.username FROM videos
+          JOIN users ON users.id=videos.user_id
+          ORDER BY videos.id DESC LIMIT 100
+        """).fetchall()
     return jsonify({"success": True, "videos": [video_json(r, viewer["id"] if viewer else None) for r in rows]})
 
 @app.post("/videos")
@@ -304,7 +320,6 @@ def too_large(_):
     return error("Video exceeds the 150 MB upload limit.", 413)
 
 if __name__ == "__main__":
-    init_db()
     # Set HOST=0.0.0.0 and PORT as needed on your hosting provider.
     app.run(host=os.environ.get("HOST", "0.0.0.0"),
             port=int(os.environ.get("PORT", "8080")), debug=False)
