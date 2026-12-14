@@ -108,13 +108,16 @@ public final class Api {
         c.setConnectTimeout(20000);
         c.setReadTimeout(120000);
         c.setDoOutput(true);
+        c.setChunkedStreamingMode(8192);
         c.setRequestProperty("Accept", "application/json");
         c.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
         if (!token.isEmpty()) c.setRequestProperty("Authorization", "Bearer " + token);
         try (OutputStream out = c.getOutputStream()) {
             writePart(out, boundary, "caption", null, caption == null ? "" : caption);
+            String mimeType = resolver.getType(uri);
+            if (mimeType == null || mimeType.trim().isEmpty()) mimeType = "video/mp4";
             writePart(out, boundary, "video", filename == null ? "video.mp4" : filename,
-                    resolver.openInputStream(uri));
+                    mimeType, resolver.openInputStream(uri));
             out.write(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
         }
         int code = c.getResponseCode();
@@ -147,11 +150,12 @@ public final class Api {
         out.write("\r\n".getBytes(StandardCharsets.UTF_8));
     }
 
-    private static void writePart(OutputStream out, String boundary, String name, String filename, InputStream input)
-            throws Exception {
+    private static void writePart(OutputStream out, String boundary, String name, String filename,
+                                  String contentType, InputStream input) throws Exception {
         String header = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + name
                 + "\"; filename=\"" + (filename == null ? "video.mp4" : filename.replace("\"", "")) + "\""
-                + "\r\nContent-Type: video/mp4\r\n\r\n";
+                + "\r\nContent-Type: " + (contentType == null ? "video/mp4" : contentType)
+                + "\r\n\r\n";
         out.write(header.getBytes(StandardCharsets.UTF_8));
         if (input == null) throw new Exception("Unable to read the selected video.");
         try (InputStream stream = input) {
