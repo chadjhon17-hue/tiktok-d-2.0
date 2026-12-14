@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionManager
 import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
@@ -20,6 +21,7 @@ import io.livekit.android.events.RoomEvent
 import io.livekit.android.renderer.SurfaceViewRenderer
 import io.livekit.android.room.Room
 import io.livekit.android.room.track.VideoTrack
+import io.livekit.android.room.track.screencapture.ScreenCaptureParams
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -34,6 +36,7 @@ class LiveActivity : Activity() {
     private lateinit var renderer: SurfaceViewRenderer
     private lateinit var titleInput: EditText
     private val permissionRequest = 8301
+    private val screenCaptureRequest = 8302
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -102,18 +105,36 @@ class LiveActivity : Activity() {
         val needed = arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
             .filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
             .toTypedArray()
-        if (needed.isNotEmpty()) requestPermissions(needed, permissionRequest) else connectAsHost()
+        if (needed.isNotEmpty()) requestPermissions(needed, permissionRequest) else continuePublishSetup()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, results)
         if (requestCode == permissionRequest) {
-            if (results.isNotEmpty() && results.all { it == PackageManager.PERMISSION_GRANTED }) connectAsHost()
+            if (results.isNotEmpty() && results.all { it == PackageManager.PERMISSION_GRANTED }) continuePublishSetup()
             else status.text = "Camera and microphone permission are needed to start a live."
         }
     }
 
-    private fun connectAsHost() {
+    private fun continuePublishSetup() {
+        if (shareScreen) {
+            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            startActivityForResult(manager.createScreenCaptureIntent(), screenCaptureRequest)
+        } else {
+            connectAsHost(null)
+        }
+    }
+
+    @Deprecated("Use Activity Result APIs when migrating to AndroidX Activity")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == screenCaptureRequest) {
+            if (resultCode == RESULT_OK && data != null) connectAsHost(data)
+            else status.text = "Screen sharing was cancelled. No broadcast was started."
+        }
+    }
+
+    private fun connectAsHost(projectionPermission: Intent?) {
         val title = titleInput.text.toString().trim()
         if (title.length < 3) {
             Toast.makeText(this, "Enter a live title with at least 3 characters.", Toast.LENGTH_LONG).show()
@@ -124,7 +145,7 @@ class LiveActivity : Activity() {
             try {
                 val data = withContext(Dispatchers.IO) { Api.startLive(title) }
                 roomId = data.getString("room_id")
-                connectRoom(data, true)
+                connectRoom(data, true, projectionPermission)
             } catch (e: Exception) {
                 status.text = "Could not start live: ${e.message}"
             }
@@ -143,7 +164,7 @@ class LiveActivity : Activity() {
         }
     }
 
-    private suspend fun connectRoom(data: JSONObject, publishing: Boolean) {
+    private suspend fun connectRoom(data: JSONObject, publishing: Boolean, projectionPermission: Intent? = null) {
         val liveRoom = LiveKit.create(applicationContext)
         room = liveRoom
         liveRoom.initVideoRenderer(renderer)
@@ -160,8 +181,9 @@ class LiveActivity : Activity() {
             if (publishing) {
                 liveRoom.localParticipant.setMicrophoneEnabled(true)
                 if (shareScreen) {
-                    ContextCompat.startForegroundService(this, Intent(this, LiveShareService::class.java))
-                    liveRoom.localParticipant.setScreenShareEnabled(true)
+                    val permissionData = projectionPermission
+                        ?: throw IllegalStateException("Android screen-capture permission was not received.")
+                    liveRoom.localParticipant.setScreenShareEnabled(true, ScreenCaptureParams(permissionData))
                 } else {
                     liveRoom.localParticipant.setCameraEnabled(true)
                 }
@@ -194,7 +216,6 @@ class LiveActivity : Activity() {
     override fun onDestroy() {
         room?.disconnect()
         room?.release()
-        stopService(Intent(this, LiveShareService::class.java))
         super.onDestroy()
     }
 }
