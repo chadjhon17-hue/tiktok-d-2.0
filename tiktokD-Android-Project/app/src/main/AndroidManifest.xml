@@ -9,7 +9,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:usesCleartextTraffic="false">
-        <service android:name=".LiveShareService" android:exported="false" android:foregroundServiceType="mediaProjection" />
+        <service android:name="io.livekit.android.room.track.screencapture.ScreenCaptureService" android:exported="false" android:foregroundServiceType="mediaProjection" />
         <activity android:name=".LiveActivity" android:exported="false" />
         <activity android:name=".TikTokConnectActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="true">
