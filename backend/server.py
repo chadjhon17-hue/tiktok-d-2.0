@@ -780,8 +780,6 @@ def start_live():
     if not livekit_configured():
         return api_error("Live streaming is not configured on the server yet.", 503)
     title = str(supplied_data().get("title", "")).strip()[:100]
-    if len(title) < 3:
-        return api_error("Live title must be at least 3 characters.")
     if LiveSession.query.filter_by(host_user_id=g.user.id, is_live=True).first():
         return api_error("You already have an active live session.", 409)
     room_id = secrets.token_urlsafe(18)
