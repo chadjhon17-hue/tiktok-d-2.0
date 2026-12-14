@@ -66,7 +66,7 @@ class LiveActivity : ComponentActivity() {
         val controls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         if (host) {
             titleInput = EditText(this).apply {
-                hint = "What are you streaming?"
+                hint = "Add a title (optional)"
                 setHintTextColor(0xffaaaaaa.toInt())
                 setTextColor(Color.WHITE)
                 setSingleLine(true)
@@ -136,10 +136,6 @@ class LiveActivity : ComponentActivity() {
 
     private fun connectAsHost(projectionPermission: Intent?) {
         val title = titleInput.text.toString().trim()
-        if (title.length < 3) {
-            Toast.makeText(this, "Enter a live title with at least 3 characters.", Toast.LENGTH_LONG).show()
-            return
-        }
         status.text = "Preparing your live room…"
         lifecycleScope.launch {
             try {
