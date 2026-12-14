@@ -128,6 +128,15 @@ class MessageRead(db.Model):
     read_at = db.Column(db.String(40), nullable=False)
 
 
+class LiveSession(db.Model):
+    __tablename__ = "live_sessions"
+    room_id = db.Column(db.String(64), primary_key=True)
+    host_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    title = db.Column(db.String(100), nullable=False)
+    created_at = db.Column(db.String(40), nullable=False, index=True)
+    is_live = db.Column(db.Boolean, nullable=False, default=True, index=True)
+
+
 class Notification(db.Model):
     __tablename__ = "notifications"
     id = db.Column(db.Integer, primary_key=True)
@@ -747,6 +756,79 @@ def message_thread(username):
             for message in rows
         ],
     })
+
+
+def livekit_configured():
+    return all(os.environ.get(key, "").strip() for key in
+               ("LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET"))
+
+
+def livekit_join_token(room_id, user, can_publish):
+    from livekit import api as livekit_api
+    token = livekit_api.AccessToken(
+        os.environ["LIVEKIT_API_KEY"], os.environ["LIVEKIT_API_SECRET"]
+    ).with_identity("user-" + str(user.id)).with_name(user.username).with_grants(
+        livekit_api.VideoGrants(room_join=True, room=room_id, can_publish=can_publish,
+                                can_subscribe=True, can_publish_data=can_publish)
+    )
+    return token.to_jwt()
+
+
+@app.post("/live/start")
+@login_required
+def start_live():
+    if not livekit_configured():
+        return api_error("Live streaming is not configured on the server yet.", 503)
+    title = str(supplied_data().get("title", "")).strip()[:100]
+    if LiveSession.query.filter_by(host_user_id=g.user.id, is_live=True).first():
+        return api_error("You already have an active live session.", 409)
+    room_id = secrets.token_urlsafe(18)
+    session = LiveSession(room_id=room_id, host_user_id=g.user.id, title=title, created_at=now(), is_live=True)
+    db.session.add(session)
+    db.session.commit()
+    return jsonify({"success": True, "room_id": room_id, "title": title,
+                    "server_url": os.environ["LIVEKIT_URL"],
+                    "token": livekit_join_token(room_id, g.user, True),
+                    "username": g.user.username}), 201
+
+
+@app.get("/live")
+def list_live():
+    rows = (db.session.query(LiveSession, User.username)
+            .join(User, User.id == LiveSession.host_user_id)
+            .filter(LiveSession.is_live.is_(True))
+            .order_by(LiveSession.created_at.desc()).limit(50).all())
+    return jsonify({"success": True, "live": [
+        {"room_id": row.room_id, "title": row.title, "username": username, "created_at": row.created_at}
+        for row, username in rows
+    ]})
+
+
+@app.get("/live/<room_id>/token")
+@login_required
+def live_join_token(room_id):
+    if not livekit_configured():
+        return api_error("Live streaming is not configured on the server yet.", 503)
+    session = db.session.get(LiveSession, room_id)
+    if session is None or not session.is_live:
+        return api_error("This live session has ended.", 404)
+    return jsonify({"success": True, "room_id": room_id, "title": session.title,
+                    "server_url": os.environ["LIVEKIT_URL"],
+                    "token": livekit_join_token(room_id, g.user, False),
+                    "username": g.user.username})
+
+
+@app.post("/live/<room_id>/end")
+@login_required
+def end_live(room_id):
+    session = db.session.get(LiveSession, room_id)
+    if session is None:
+        return api_error("Live session not found.", 404)
+    if session.host_user_id != g.user.id:
+        return api_error("Only the host can end this live session.", 403)
+    session.is_live = False
+    db.session.commit()
+    return jsonify({"success": True})
 
 
 @app.get("/notifications")
