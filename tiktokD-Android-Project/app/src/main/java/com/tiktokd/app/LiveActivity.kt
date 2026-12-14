@@ -109,7 +109,7 @@ class LiveActivity : ComponentActivity() {
         if (needed.isNotEmpty()) requestPermissions(needed, permissionRequest) else continuePublishSetup()
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, results: IntArray) {
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, results: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, results)
         if (requestCode == permissionRequest) {
             if (results.isNotEmpty() && results.all { it == PackageManager.PERMISSION_GRANTED }) continuePublishSetup()
@@ -170,7 +170,7 @@ class LiveActivity : ComponentActivity() {
         room = liveRoom
         liveRoom.initVideoRenderer(renderer)
         lifecycleScope.launch {
-            liveRoom.events.collect { event ->
+            liveRoom.events.collect { event: RoomEvent ->
                 if (event is RoomEvent.TrackSubscribed) {
                     val track = event.track
                     if (track is VideoTrack) track.addRenderer(renderer)
