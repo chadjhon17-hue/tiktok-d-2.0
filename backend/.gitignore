@@ -1,0 +1,7 @@
+venv/
+__pycache__/
+*.pyc
+tiktokd.db
+.env
+uploads/*
+!uploads/.gitkeep
