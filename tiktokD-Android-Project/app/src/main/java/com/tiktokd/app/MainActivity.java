@@ -21,11 +21,11 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final int bg = Color.rgb(0, 0, 0);
-    private final int panel = Color.rgb(19, 19, 22);
+    private final int panel = Color.rgb(18, 15, 24);
     private final int white = Color.WHITE;
     private final int muted = Color.rgb(190, 190, 196);
-    private final int pink = Color.rgb(255, 45, 85);
-    private final int cyan = Color.rgb(37, 220, 235);
+    private final int pink = Color.rgb(145, 65, 255);
+    private final int cyan = Color.rgb(255, 218, 100);
 
     private LinearLayout content;
     private EditText username, email, password;
@@ -105,6 +105,7 @@ public class MainActivity extends Activity {
 
         TextView title = text("tiktokD", 38, white);
         title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setShadowLayer(dp(16), 0, 0, Color.rgb(145, 65, 255));
         title.setGravity(Gravity.CENTER);
         box.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
@@ -229,6 +230,7 @@ public class MainActivity extends Activity {
         tabs.setGravity(Gravity.CENTER);
         TextView brand = text("tiktokD", 17, white);
         brand.setTypeface(Typeface.DEFAULT_BOLD);
+        brand.setShadowLayer(dp(10), 0, 0, Color.rgb(145, 65, 255));
         brand.setPadding(dp(12), 0, dp(16), 0);
         tabs.addView(brand);
 
@@ -744,6 +746,22 @@ public class MainActivity extends Activity {
                 }
             });
         });
+
+        Button goLive = button("GO LIVE  •  Camera or gameplay");
+        goLive.setTextColor(white);
+        goLive.setBackground(shape(pink, 22));
+        content.addView(goLive, fullWidth());
+        goLive.setOnClickListener(v -> {
+            Intent intent = new Intent(this, LiveActivity.class);
+            intent.putExtra("mode", "host");
+            startActivity(intent);
+        });
+
+        Button watchLive = button("WATCH LIVE");
+        watchLive.setTextColor(white);
+        watchLive.setBackground(shape(panel, 22));
+        content.addView(watchLive, fullWidth());
+        watchLive.setOnClickListener(v -> showLiveList());
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -756,6 +774,42 @@ public class MainActivity extends Activity {
             if (uploadStatus != null) uploadStatus.setText("Video selected. Add a caption and tap POST VIDEO.");
             Toast.makeText(this, "Video selected.", Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private void showLiveList() {
+        worker.execute(() -> {
+            try {
+                JSONObject result = Api.liveList();
+                JSONArray rows = result.optJSONArray("live");
+                runOnUiThread(() -> {
+                    if (rows == null || rows.length() == 0) {
+                        new AlertDialog.Builder(this).setTitle("tiktokD LIVE")
+                                .setMessage("No one is live right now. Check back later.")
+                                .setPositiveButton("OK", null).show();
+                        return;
+                    }
+                    String[] labels = new String[rows.length()];
+                    String[] ids = new String[rows.length()];
+                    for (int i = 0; i < rows.length(); i++) {
+                        JSONObject item = rows.optJSONObject(i);
+                        String liveTitle = item.optString("title").trim();
+                        if (liveTitle.isEmpty()) liveTitle = "Live now";
+                        labels[i] = "● LIVE  @" + item.optString("username") + "\n" + liveTitle;
+                        ids[i] = item.optString("room_id");
+                    }
+                    new AlertDialog.Builder(this).setTitle("Watch a live broadcast")
+                            .setItems(labels, (dialog, which) -> {
+                                Intent intent = new Intent(this, LiveActivity.class);
+                                intent.putExtra("mode", "viewer");
+                                intent.putExtra("room_id", ids[which]);
+                                startActivity(intent);
+                            }).setNegativeButton("Close", null).show();
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> new AlertDialog.Builder(this).setTitle("Live unavailable")
+                        .setMessage(e.getMessage()).setPositiveButton("OK", null).show());
+            }
+        });
     }
 
     private void showOwnProfile() {
