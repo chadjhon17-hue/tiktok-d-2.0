@@ -24,6 +24,7 @@ import io.livekit.android.room.track.VideoTrack
 import io.livekit.android.room.track.screencapture.ScreenCaptureParams
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -102,7 +103,9 @@ class LiveActivity : ComponentActivity() {
         Button(this).apply { text = label; setOnClickListener { action() } }
 
     private fun requestPublishPermissions() {
-        val needed = arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
+        val permissions = if (shareScreen) arrayOf(Manifest.permission.RECORD_AUDIO)
+            else arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
+        val needed = permissions
             .filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
             .toTypedArray()
         if (needed.isNotEmpty()) requestPermissions(needed, permissionRequest) else continuePublishSetup()
@@ -164,6 +167,17 @@ class LiveActivity : ComponentActivity() {
         val liveRoom = LiveKit.create(applicationContext)
         room = liveRoom
         liveRoom.initVideoRenderer(renderer)
+        lifecycleScope.launch {
+            liveRoom.events.collect { event ->
+                if (event is RoomEvent.TrackSubscribed) {
+                    val track = event.track
+                    if (track is VideoTrack) {
+                        track.addRenderer(renderer)
+                        if (!host) status.text = "LIVE • ${data.optString("title")} • @${data.optString("username")}"
+                    }
+                }
+            }
+        }
         try {
             liveRoom.connect(data.getString("server_url"), data.getString("token"))
             if (publishing) {
@@ -180,6 +194,12 @@ class LiveActivity : ComponentActivity() {
                 status.text = "LIVE • ${data.optString("title")} • @${data.optString("username")}"
             }
         } catch (e: Exception) {
+            room?.disconnect()
+            room?.release()
+            room = null
+            if (publishing && roomId.isNotEmpty()) {
+                try { withContext(Dispatchers.IO) { Api.endLive(roomId) } } catch (_: Exception) {}
+            }
             status.text = "Live connection failed: ${e.message}"
         }
     }
@@ -199,6 +219,11 @@ class LiveActivity : ComponentActivity() {
         } else {
             finish()
         }
+    }
+
+    @Deprecated("Use OnBackPressedDispatcher for newer navigation")
+    override fun onBackPressed() {
+        leaveRoom()
     }
 
     override fun onDestroy() {
