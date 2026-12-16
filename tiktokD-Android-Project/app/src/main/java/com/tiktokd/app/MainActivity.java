@@ -52,7 +52,10 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         getWindow().setStatusBarColor(Color.BLACK);
         getWindow().setNavigationBarColor(Color.BLACK);
-        showLogin();
+        Api.initialize(this);
+        String savedUser = Api.restoreLastAccount();
+        if (savedUser.isEmpty()) showLogin();
+        else { currentUsername = savedUser; showFeed(false); }
     }
 
     private TextView text(String value, int size, int color) {
@@ -130,6 +133,11 @@ public class MainActivity extends Activity {
         box.addView(login, fullWidth());
         login.setOnClickListener(v -> auth(false));
 
+        if (Api.getSavedAccounts().length() > 0) {
+            Button switchSaved = button("SWITCH ACCOUNT");
+            switchSaved.setTextColor(white); switchSaved.setBackground(shape(panel, 24));
+            box.addView(switchSaved, fullWidth()); switchSaved.setOnClickListener(v -> showAccountChooser());
+        }
         Button create = button("CREATE ACCOUNT");
         create.setTextColor(white);
         create.setBackground(shape(panel, 24));
@@ -153,6 +161,7 @@ public class MainActivity extends Activity {
                 String name = user == null ? u : user.optString("username", u);
                 runOnUiThread(() -> {
                     currentUsername = name;
+                    Api.saveAccount(name, Api.getToken());
                     followingFeed = false;
                     showFeed(false);
                 });
@@ -788,6 +797,14 @@ public class MainActivity extends Activity {
             }
         });
 
+        TextView switchAccounts = text("SWITCH ACCOUNT", 14, white);
+        switchAccounts.setGravity(Gravity.CENTER); switchAccounts.setBackground(shape(panel, 24));
+        LinearLayout.LayoutParams swp = new LinearLayout.LayoutParams(-1, dp(48)); swp.topMargin = dp(18);
+        content.addView(switchAccounts, swp); switchAccounts.setOnClickListener(v -> showAccountChooser());
+        TextView addAccount = text("ADD ACCOUNT", 14, white);
+        addAccount.setGravity(Gravity.CENTER); addAccount.setBackground(shape(panel, 24));
+        LinearLayout.LayoutParams aap = new LinearLayout.LayoutParams(-1, dp(48)); aap.topMargin = dp(8);
+        content.addView(addAccount, aap); addAccount.setOnClickListener(v -> showLogin());
         TextView signout = text("SIGN OUT", 14, white);
         signout.setGravity(Gravity.CENTER);
         signout.setBackground(shape(pink, 24));
@@ -804,6 +821,20 @@ public class MainActivity extends Activity {
                 });
             });
         });
+    }
+
+    private void showAccountChooser() {
+        JSONArray accounts = Api.getSavedAccounts();
+        if (accounts.length() == 0) { showLogin(); return; }
+        String[] names = new String[accounts.length() + 1];
+        for (int i=0;i<accounts.length();i++) names[i] = "@" + accounts.optString(i);
+        names[names.length-1] = "+ Add account";
+        new AlertDialog.Builder(this).setTitle("Switch account").setItems(names,(dialog,which)->{
+            if(which==names.length-1){showLogin();return;}
+            String selected=accounts.optString(which);
+            if(Api.activateAccount(selected)){currentUsername=selected;showFeed(false);}
+            else {Toast.makeText(this,"Saved sign-in unavailable. Please log in again.",Toast.LENGTH_LONG).show();showLogin();}
+        }).setNegativeButton("Cancel",null).show();
     }
 
     private void showInbox() {
