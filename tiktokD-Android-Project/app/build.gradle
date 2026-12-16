@@ -1,5 +1,5 @@
 plugins { id 'com.android.application' }
-android {
+dependencies {\n    implementation 'androidx.media3:media3-exoplayer:1.4.1'\n    implementation 'androidx.media3:media3-ui:1.4.1'\n}\nandroid {
     namespace 'com.tiktokd.app'
     compileSdk 35
     defaultConfig {
