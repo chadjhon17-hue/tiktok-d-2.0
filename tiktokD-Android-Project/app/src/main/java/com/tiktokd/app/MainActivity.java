@@ -13,6 +13,15 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.*;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.ui.PlayerView;
+import java.util.HashMap;
+import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.concurrent.ExecutorService;
@@ -34,7 +43,8 @@ public class MainActivity extends Activity {
     private int page = 0;
 
     private FrameLayout feedRoot;
-    private VideoView videoPlayer;
+    private PlayerView videoPlayer;
+    private ExoPlayer exoPlayer;
     private TextView creatorText, captionText, soundText, likeText, commentText;
     private JSONArray feedVideos = new JSONArray();
     private int videoIndex = 0;
@@ -178,8 +188,10 @@ public class MainActivity extends Activity {
         feedRoot = new FrameLayout(this);
         feedRoot.setBackgroundColor(bg);
 
-        videoPlayer = new VideoView(this);
+        videoPlayer = new PlayerView(this);
+        videoPlayer.setUseController(false);
         videoPlayer.setBackgroundColor(bg);
+        videoPlayer.setResizeMode(androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT);
         feedRoot.addView(videoPlayer, new FrameLayout.LayoutParams(-1, -1));
 
         videoPlayer.setOnTouchListener((v, event) -> {
@@ -193,8 +205,10 @@ public class MainActivity extends Activity {
                     if (change < 0) moveVideo(1);
                     else moveVideo(-1);
                 } else if (videoPlayer != null) {
-                    if (videoPlayer.isPlaying()) videoPlayer.pause();
-                    else videoPlayer.start();
+                    if (exoPlayer != null) {
+                        if (exoPlayer.isPlaying()) exoPlayer.pause();
+                        else exoPlayer.play();
+                    }
                 }
                 return true;
             }
@@ -387,22 +401,39 @@ public class MainActivity extends Activity {
         likeText.setText((video.optBoolean("liked") ? "♥" : "♡") + "\n" + video.optInt("likes"));
         commentText.setText("●\n" + video.optInt("comments"));
 
-        videoPlayer.stopPlayback();
-        if (url.isEmpty()) return;
+        stopVideo();
+        if (url.isEmpty() || videoPlayer == null) {
+            Toast.makeText(this, "This post has no playable video URL.", Toast.LENGTH_LONG).show();
+            return;
+        }
         String fullUrl = url.startsWith("http://") || url.startsWith("https://")
                 ? url : Api.API_BASE_URL + (url.startsWith("/") ? url : "/" + url);
         try {
-            videoPlayer.setVideoURI(Uri.parse(fullUrl));
-            videoPlayer.setOnPreparedListener(mp -> {
-                mp.setLooping(true);
-                videoPlayer.start();
+            Map<String, String> headers = new HashMap<>();
+            headers.put("Authorization", "Bearer " + Api.getToken());
+            headers.put("Accept", "*/*");
+            DefaultHttpDataSource.Factory httpFactory = new DefaultHttpDataSource.Factory()
+                    .setConnectTimeoutMs(20000)
+                    .setReadTimeoutMs(30000)
+                    .setAllowCrossProtocolRedirects(true)
+                    .setDefaultRequestProperties(headers);
+            exoPlayer = new ExoPlayer.Builder(this)
+                    .setMediaSourceFactory(new DefaultMediaSourceFactory(httpFactory))
+                    .build();
+            videoPlayer.setPlayer(exoPlayer);
+            exoPlayer.setMediaItem(MediaItem.fromUri(Uri.parse(fullUrl)));
+            exoPlayer.setRepeatMode(Player.REPEAT_MODE_ONE);
+            exoPlayer.addListener(new Player.Listener() {
+                @Override public void onPlayerError(PlaybackException error) {
+                    Toast.makeText(MainActivity.this,
+                            "Video playback failed: " + error.getErrorCodeName(),
+                            Toast.LENGTH_LONG).show();
+                }
             });
-            videoPlayer.setOnErrorListener((mp, what, extra) -> {
-                Toast.makeText(this, "This video couldn't be played.", Toast.LENGTH_SHORT).show();
-                return true;
-            });
+            exoPlayer.prepare();
+            exoPlayer.play();
         } catch (Exception e) {
-            Toast.makeText(this, "Invalid video address.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Could not open video: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -625,8 +656,12 @@ public class MainActivity extends Activity {
     }
 
     private void stopVideo() {
+        if (exoPlayer != null) {
+            try { exoPlayer.release(); } catch (Exception ignored) {}
+            exoPlayer = null;
+        }
         if (videoPlayer != null) {
-            try { videoPlayer.stopPlayback(); } catch (Exception ignored) {}
+            videoPlayer.setPlayer(null);
             videoPlayer = null;
         }
     }
@@ -805,6 +840,15 @@ public class MainActivity extends Activity {
         addAccount.setGravity(Gravity.CENTER); addAccount.setBackground(shape(panel, 24));
         LinearLayout.LayoutParams aap = new LinearLayout.LayoutParams(-1, dp(48)); aap.topMargin = dp(8);
         content.addView(addAccount, aap); addAccount.setOnClickListener(v -> showLogin());
+        TextView settings = text("⚙  SETTINGS AND PRIVACY", 15, white);
+        settings.setGravity(Gravity.CENTER_VERTICAL);
+        settings.setPadding(dp(16), 0, dp(16), 0);
+        settings.setBackground(shape(panel, 16));
+        LinearLayout.LayoutParams settingsParams = new LinearLayout.LayoutParams(-1, dp(54));
+        settingsParams.topMargin = dp(18);
+        content.addView(settings, settingsParams);
+        settings.setOnClickListener(v -> showSettings());
+
         TextView signout = text("SIGN OUT", 14, white);
         signout.setGravity(Gravity.CENTER);
         signout.setBackground(shape(pink, 24));
@@ -821,6 +865,86 @@ public class MainActivity extends Activity {
                 });
             });
         });
+    }
+
+    private void showSettings() {
+        appShell("Settings and privacy");
+        TextView accountHeading = text("ACCOUNT", 12, cyan);
+        accountHeading.setTypeface(Typeface.DEFAULT_BOLD);
+        content.addView(accountHeading, fullWidth());
+        addSettingsRow("Account information", "Manage your tiktokD account", () ->
+                new AlertDialog.Builder(this).setTitle("Account information")
+                        .setMessage("Signed in as @" + currentUsername + "\\nYour login is saved on this device.")
+                        .setPositiveButton("OK", null).show());
+        addSettingsRow("Switch account", "Choose another saved account", this::showAccountChooser);
+        addSettingsRow("Add account", "Sign in to another account", this::showLogin);
+
+        TextView preferences = text("PREFERENCES", 12, cyan);
+        preferences.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams hp = fullWidth(); hp.topMargin = dp(20);
+        content.addView(preferences, hp);
+        android.content.SharedPreferences prefs = getSharedPreferences("tiktokd_settings", MODE_PRIVATE);
+        addSettingsToggle("Autoplay videos", "Play feed videos automatically", "autoplay", true, prefs);
+        addSettingsToggle("Notifications", "Allow tiktokD notifications", "notifications", true, prefs);
+        addSettingsToggle("Data saver", "Use lower data consumption where supported", "data_saver", false, prefs);
+
+        TextView privacy = text("PRIVACY AND SUPPORT", 12, cyan);
+        privacy.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams pp = fullWidth(); pp.topMargin = dp(20);
+        content.addView(privacy, pp);
+        addSettingsRow("Privacy", "Your account and content controls", () ->
+                new AlertDialog.Builder(this).setTitle("Privacy")
+                        .setMessage("Keep your password private. Only share videos and profile details you want other people to see.")
+                        .setPositiveButton("OK", null).show());
+        addSettingsRow("Help and feedback", "Report a problem with tiktokD", () ->
+                new AlertDialog.Builder(this).setTitle("Help and feedback")
+                        .setMessage("If a video stays black, check your connection and try again. You can send the playback error shown on screen to support.")
+                        .setPositiveButton("OK", null).show());
+        addSettingsRow("About tiktokD", "App information", () ->
+                new AlertDialog.Builder(this).setTitle("About tiktokD")
+                        .setMessage("tiktokD\\nWatch. Create. Connect.")
+                        .setPositiveButton("OK", null).show());
+    }
+
+    private void addSettingsRow(String title, String subtitle, Runnable action) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(dp(14), dp(10), dp(14), dp(10));
+        row.setBackground(shape(panel, 14));
+        TextView heading = text(title, 15, white);
+        heading.setTypeface(Typeface.DEFAULT_BOLD);
+        row.addView(heading);
+        TextView detail = text(subtitle, 12, muted);
+        detail.setPadding(0, dp(3), 0, 0);
+        row.addView(detail);
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+        rp.topMargin = dp(7);
+        content.addView(row, rp);
+        row.setOnClickListener(v -> action.run());
+    }
+
+    private void addSettingsToggle(String title, String subtitle, String key, boolean defaultValue,
+                                   android.content.SharedPreferences prefs) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), dp(8), dp(10), dp(8));
+        row.setBackground(shape(panel, 14));
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        TextView heading = text(title, 15, white);
+        heading.setTypeface(Typeface.DEFAULT_BOLD);
+        labels.addView(heading);
+        labels.addView(text(subtitle, 12, muted));
+        row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+        Switch toggle = new Switch(this);
+        toggle.setChecked(prefs.getBoolean(key, defaultValue));
+        row.addView(toggle);
+        toggle.setOnCheckedChangeListener((button, checked) -> prefs.edit().putBoolean(key, checked).apply());
+        row.setOnClickListener(v -> toggle.setChecked(!toggle.isChecked()));
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+        rp.topMargin = dp(7);
+        content.addView(row, rp);
     }
 
     private void showAccountChooser() {
