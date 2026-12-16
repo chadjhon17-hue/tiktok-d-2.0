@@ -4,15 +4,55 @@ import org.json.JSONObject;
 import java.io.*;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import android.content.Context;
+import android.content.SharedPreferences;
+import org.json.JSONArray;
 import java.nio.charset.StandardCharsets;
 
 public final class Api {
     public static final String API_BASE_URL = "https://tiktokd-backend-chadjhon17.onrender.com";
     private static String token = "";
-
+    private static SharedPreferences prefs;
+    private static String activeUsername = "";
     private Api() {}
-    public static void setToken(String value) { token = value == null ? "" : value; }
-    public static String getToken() { return token; }
+    public static synchronized void initialize(Context context) {
+        if (prefs == null) prefs = context.getApplicationContext().getSharedPreferences("tiktokd_accounts", Context.MODE_PRIVATE);
+    }
+    public static synchronized void setToken(String value) { token = value == null ? "" : value; }
+    public static synchronized String getToken() { return token; }
+    public static synchronized String getActiveUsername() { return activeUsername; }
+    public static synchronized String restoreLastAccount() {
+        if (prefs == null) return "";
+        String name = prefs.getString("active_username", "");
+        String saved = prefs.getString("token_" + name, "");
+        if (name.isEmpty() || saved.isEmpty()) return "";
+        activeUsername = name; token = saved; return name;
+    }
+    public static synchronized void saveAccount(String username, String value) {
+        if (prefs == null || username == null || username.trim().isEmpty() || value == null || value.isEmpty()) return;
+        activeUsername = username.trim(); token = value;
+        JSONArray list = getSavedAccounts(); boolean found = false;
+        for (int i=0;i<list.length();i++) if (activeUsername.equals(list.optString(i))) found = true;
+        if (!found) list.put(activeUsername);
+        prefs.edit().putString("accounts",list.toString()).putString("token_"+activeUsername,token).putString("active_username",activeUsername).apply();
+    }
+    public static synchronized JSONArray getSavedAccounts() {
+        if (prefs == null) return new JSONArray();
+        try { return new JSONArray(prefs.getString("accounts","[]")); } catch(Exception e) { return new JSONArray(); }
+    }
+    public static synchronized boolean activateAccount(String username) {
+        if (prefs == null || username == null) return false;
+        String saved = prefs.getString("token_"+username,"");
+        if (saved.isEmpty()) return false;
+        activeUsername=username; token=saved; prefs.edit().putString("active_username",username).apply(); return true;
+    }
+    public static synchronized void removeAccount(String username) {
+        if (prefs == null || username == null) return;
+        JSONArray old=getSavedAccounts(), kept=new JSONArray();
+        for(int i=0;i<old.length();i++){String n=old.optString(i);if(!username.equals(n))kept.put(n);}
+        prefs.edit().putString("accounts",kept.toString()).remove("token_"+username).apply();
+        if(username.equals(activeUsername)){activeUsername="";token="";prefs.edit().remove("active_username").apply();}
+    }
 
     public static JSONObject request(String method, String path, JSONObject body) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(API_BASE_URL + path).openConnection();
@@ -150,7 +190,7 @@ public final class Api {
     }
 
     public static void logout() throws Exception {
-        request("POST", "/logout", new JSONObject());
-        setToken("");
+        try { request("POST", "/logout", new JSONObject()); }
+        finally { removeAccount(activeUsername); }
     }
 }
