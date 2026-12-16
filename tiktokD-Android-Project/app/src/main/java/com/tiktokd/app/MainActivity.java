@@ -48,6 +48,7 @@ public class MainActivity extends Activity {
     private TextView creatorText, captionText, soundText, likeText, commentText;
     private JSONArray feedVideos = new JSONArray();
     private int videoIndex = 0;
+    private int requestedVideoId = -1;
     private boolean followingFeed = false;
     private float touchStartY;
     private Uri selectedVideoUri;
@@ -234,6 +235,16 @@ public class MainActivity extends Activity {
                     if (loading.getParent() != null) feedRoot.removeView(loading);
                     feedVideos = rows == null ? new JSONArray() : rows;
                     videoIndex = 0;
+                    if (requestedVideoId != -1) {
+                        for (int i = 0; i < feedVideos.length(); i++) {
+                            JSONObject item = feedVideos.optJSONObject(i);
+                            if (item != null && item.optInt("id", -2) == requestedVideoId) {
+                                videoIndex = i;
+                                break;
+                            }
+                        }
+                        requestedVideoId = -1;
+                    }
                     if (feedVideos.length() == 0) showEmptyFeed();
                     else renderCurrentVideo();
                 });
@@ -819,17 +830,79 @@ public class MainActivity extends Activity {
         TextView stats = text("Loading your profile...", 14, muted);
         stats.setGravity(Gravity.CENTER);
         content.addView(stats);
+
+        TextView videosHeading = text("My videos", 18, white);
+        videosHeading.setTypeface(Typeface.DEFAULT_BOLD);
+        videosHeading.setPadding(0, dp(18), 0, dp(8));
+        content.addView(videosHeading);
+
+        LinearLayout videosList = new LinearLayout(this);
+        videosList.setOrientation(LinearLayout.VERTICAL);
+        content.addView(videosList, new LinearLayout.LayoutParams(-1, -2));
+
         worker.execute(() -> {
+            JSONObject profile = null;
+            JSONArray ownVideos = new JSONArray();
+            String profileError = null;
             try {
-                JSONObject result = Api.request("GET", "/profile/" + Uri.encode(currentUsername), null);
-                JSONObject counts = result.optJSONObject("stats");
-                runOnUiThread(() -> stats.setText(
-                        (counts == null ? "0" : counts.optString("videos", "0")) + " videos     " +
-                        (counts == null ? "0" : counts.optString("followers", "0")) + " followers     " +
-                        (counts == null ? "0" : counts.optString("following", "0")) + " following"));
+                profile = Api.request("GET", "/profile/" + Uri.encode(currentUsername), null);
             } catch (Exception e) {
-                runOnUiThread(() -> stats.setText("Profile info unavailable."));
+                profileError = e.getMessage();
             }
+            try {
+                JSONObject feedResult = Api.feed(false);
+                JSONArray allVideos = feedResult.optJSONArray("videos");
+                if (allVideos != null) {
+                    for (int i = 0; i < allVideos.length(); i++) {
+                        JSONObject item = allVideos.optJSONObject(i);
+                        if (item == null) continue;
+                        String owner = item.optString("username", "");
+                        if (owner.equalsIgnoreCase(currentUsername)) ownVideos.put(item);
+                    }
+                }
+            } catch (Exception ignored) {}
+
+            final JSONObject profileResult = profile;
+            final JSONArray videosResult = ownVideos;
+            final String error = profileError;
+            runOnUiThread(() -> {
+                JSONObject counts = profileResult == null ? null : profileResult.optJSONObject("stats");
+                if (counts != null) {
+                    stats.setText(counts.optString("videos", "0") + " videos     " +
+                            counts.optString("followers", "0") + " followers     " +
+                            counts.optString("following", "0") + " following");
+                } else if (error != null) {
+                    stats.setText("Profile info unavailable.");
+                } else {
+                    stats.setText("Your profile");
+                }
+
+                videosList.removeAllViews();
+                if (videosResult.length() == 0) {
+                    videosList.addView(text("You haven't posted any videos yet. Your published videos will appear here.", 14, muted));
+                } else {
+                    for (int i = 0; i < videosResult.length(); i++) {
+                        JSONObject item = videosResult.optJSONObject(i);
+                        if (item == null) continue;
+                        int videoId = item.optInt("id", -1);
+                        String caption = item.optString("caption", "").trim();
+                        if (caption.isEmpty()) caption = "Video post";
+                        TextView videoRow = text("▶   " + caption + "\n      Video #" + videoId, 15, white);
+                        videoRow.setPadding(dp(14), dp(13), dp(14), dp(13));
+                        videoRow.setBackground(shape(panel, 14));
+                        LinearLayout.LayoutParams rowParams = fullWidth();
+                        videosList.addView(videoRow, rowParams);
+                        videoRow.setOnClickListener(v -> {
+                            if (videoId < 0) {
+                                Toast.makeText(this, "This post has no video ID.", Toast.LENGTH_SHORT).show();
+                                return;
+                            }
+                            requestedVideoId = videoId;
+                            showFeed(false);
+                        });
+                    }
+                }
+            });
         });
 
         TextView switchAccounts = text("SWITCH ACCOUNT", 14, white);
