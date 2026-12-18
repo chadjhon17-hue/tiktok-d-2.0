@@ -373,7 +373,7 @@ public class MainActivity extends Activity {
         bar.setGravity(Gravity.CENTER);
         bar.setBackgroundColor(Color.rgb(8, 8, 10));
         String[][] items = {
-            {"⌂", "Home"}, {"⌕", "Discover"}, {"＋", "Create"}, {"✉", "Inbox"}, {"○", "Profile"}
+            {"⌂", "Home"}, {"♧", "Friends"}, {"＋", "Create"}, {"✉", "Inbox"}, {"○", "Profile"}
         };
         for (int i = 0; i < items.length; i++) {
             final int index = i;
