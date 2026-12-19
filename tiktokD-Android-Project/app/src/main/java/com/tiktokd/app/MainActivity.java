@@ -63,10 +63,41 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         getWindow().setStatusBarColor(Color.BLACK);
         getWindow().setNavigationBarColor(Color.BLACK);
-        Api.initialize(this);
-        String savedUser = Api.restoreLastAccount();
-        if (savedUser.isEmpty()) showLogin();
-        else { currentUsername = savedUser; showFeed(false); }
+        showReferenceSplash();
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            Api.initialize(this);
+            String savedUser = Api.restoreLastAccount();
+            if (savedUser.isEmpty()) showLogin();
+            else { currentUsername = savedUser; showFeed(false); }
+        }, 1250);
+    }
+
+    // Branded startup screen based on the uploaded reference: black canvas and neon music mark.
+    private void showReferenceSplash() {
+        FrameLayout splash = new FrameLayout(this);
+        splash.setBackgroundColor(Color.BLACK);
+        LinearLayout mark = new LinearLayout(this);
+        mark.setOrientation(LinearLayout.VERTICAL);
+        mark.setGravity(Gravity.CENTER);
+        TextView note = text("♫", 76, Color.WHITE);
+        note.setTypeface(Typeface.DEFAULT_BOLD);
+        note.setGravity(Gravity.CENTER);
+        note.setShadowLayer(dp(12), dp(2), 0, Color.rgb(255, 45, 85));
+        note.setShadowLayer(dp(18), -dp(2), 0, Color.rgb(155, 60, 255));
+        mark.addView(note, new LinearLayout.LayoutParams(dp(116), dp(116)));
+        TextView brand = text("tiktokD", 18, Color.WHITE);
+        brand.setTypeface(Typeface.DEFAULT_BOLD);
+        brand.setGravity(Gravity.CENTER);
+        brand.setLetterSpacing(0.08f);
+        brand.setPadding(0, dp(8), 0, 0);
+        mark.addView(brand);
+        TextView tagline = text("WATCH  ·  CREATE  ·  CONNECT", 10, Color.rgb(150, 150, 160));
+        tagline.setGravity(Gravity.CENTER);
+        tagline.setPadding(0, dp(10), 0, 0);
+        mark.addView(tagline);
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER);
+        splash.addView(mark, p);
+        setContentView(splash);
     }
 
     private TextView text(String value, int size, int color) {
