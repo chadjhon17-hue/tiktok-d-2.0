@@ -814,31 +814,88 @@ public class MainActivity extends Activity {
     }
 
     private void showOwnProfile() {
-        TextView avatar = text("●", 44, white);
-        avatar.setGravity(Gravity.CENTER);
-        avatar.setBackground(shape(panel, 48));
-        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(dp(80), dp(80));
-        ap.gravity = Gravity.CENTER_HORIZONTAL;
-        content.addView(avatar, ap);
+        appShell("Profile");
 
-        TextView name = text("@" + currentUsername, 21, white);
+        LinearLayout profileHeader = new LinearLayout(this);
+        profileHeader.setOrientation(LinearLayout.VERTICAL);
+        profileHeader.setGravity(Gravity.CENTER_HORIZONTAL);
+        profileHeader.setPadding(dp(12), dp(14), dp(12), dp(10));
+        content.addView(profileHeader, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView avatar = text(currentUsername.isEmpty() ? "T" :
+                currentUsername.substring(0, 1).toUpperCase(), 34, white);
+        avatar.setTypeface(Typeface.DEFAULT_BOLD);
+        avatar.setGravity(Gravity.CENTER);
+        avatar.setBackground(shape(Color.rgb(45, 45, 50), 48));
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(dp(96), dp(96));
+        ap.gravity = Gravity.CENTER;
+        profileHeader.addView(avatar, ap);
+
+        TextView name = text("@" + currentUsername, 22, white);
         name.setTypeface(Typeface.DEFAULT_BOLD);
         name.setGravity(Gravity.CENTER);
-        name.setPadding(0, dp(8), 0, dp(8));
-        content.addView(name);
+        name.setPadding(0, dp(12), 0, dp(4));
+        profileHeader.addView(name);
 
-        TextView stats = text("Loading your profile...", 14, muted);
+        TextView bio = text("Welcome to my tiktokD profile ✨", 13, muted);
+        bio.setGravity(Gravity.CENTER);
+        bio.setPadding(0, dp(2), 0, dp(14));
+        profileHeader.addView(bio);
+
+        LinearLayout statsRow = new LinearLayout(this);
+        statsRow.setOrientation(LinearLayout.HORIZONTAL);
+        statsRow.setGravity(Gravity.CENTER);
+        profileHeader.addView(statsRow, new LinearLayout.LayoutParams(-1, dp(58)));
+        TextView stats = text("0 videos     0 followers     0 following", 14, white);
         stats.setGravity(Gravity.CENTER);
-        content.addView(stats);
+        statsRow.addView(stats, new LinearLayout.LayoutParams(-1, -1));
 
-        TextView videosHeading = text("My videos", 18, white);
-        videosHeading.setTypeface(Typeface.DEFAULT_BOLD);
-        videosHeading.setPadding(0, dp(18), 0, dp(8));
-        content.addView(videosHeading);
+        LinearLayout profileActions = new LinearLayout(this);
+        profileActions.setOrientation(LinearLayout.HORIZONTAL);
+        profileActions.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(-1, dp(42));
+        actionsParams.topMargin = dp(8);
+        profileHeader.addView(profileActions, actionsParams);
 
-        LinearLayout videosList = new LinearLayout(this);
-        videosList.setOrientation(LinearLayout.VERTICAL);
-        content.addView(videosList, new LinearLayout.LayoutParams(-1, -2));
+        TextView editProfile = text("Edit profile", 14, white);
+        editProfile.setGravity(Gravity.CENTER);
+        editProfile.setBackground(shape(panel, 8));
+        profileActions.addView(editProfile, new LinearLayout.LayoutParams(0, -1, 1));
+        editProfile.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("Edit profile")
+                .setMessage("Profile editing will be connected to your account settings.")
+                .setPositiveButton("OK", null).show());
+
+        TextView shareProfile = text("Share profile", 14, white);
+        shareProfile.setGravity(Gravity.CENTER);
+        shareProfile.setBackground(shape(panel, 8));
+        LinearLayout.LayoutParams shareParams = new LinearLayout.LayoutParams(0, -1, 1);
+        shareParams.leftMargin = dp(8);
+        profileActions.addView(shareProfile, shareParams);
+        shareProfile.setOnClickListener(v -> {
+            Intent share = new Intent(Intent.ACTION_SEND);
+            share.setType("text/plain");
+            share.putExtra(Intent.EXTRA_TEXT, "Follow me on tiktokD: @" + currentUsername);
+            startActivity(Intent.createChooser(share, "Share profile"));
+        });
+
+        LinearLayout tabRow = new LinearLayout(this);
+        tabRow.setOrientation(LinearLayout.HORIZONTAL);
+        tabRow.setGravity(Gravity.CENTER);
+        content.addView(tabRow, new LinearLayout.LayoutParams(-1, dp(48)));
+        TextView videosTab = text("▦  Videos", 15, white);
+        videosTab.setGravity(Gravity.CENTER);
+        tabRow.addView(videosTab, new LinearLayout.LayoutParams(0, -1, 1));
+        TextView likedTab = text("♡  Liked", 15, muted);
+        likedTab.setGravity(Gravity.CENTER);
+        tabRow.addView(likedTab, new LinearLayout.LayoutParams(0, -1, 1));
+        TextView savedTab = text("▣  Favorites", 15, muted);
+        savedTab.setGravity(Gravity.CENTER);
+        tabRow.addView(savedTab, new LinearLayout.LayoutParams(0, -1, 1));
+
+        LinearLayout videosGrid = new LinearLayout(this);
+        videosGrid.setOrientation(LinearLayout.VERTICAL);
+        content.addView(videosGrid, new LinearLayout.LayoutParams(-1, -2));
 
         worker.execute(() -> {
             JSONObject profile = null;
@@ -856,8 +913,8 @@ public class MainActivity extends Activity {
                     for (int i = 0; i < allVideos.length(); i++) {
                         JSONObject item = allVideos.optJSONObject(i);
                         if (item == null) continue;
-                        String owner = item.optString("username", "");
-                        if (owner.equalsIgnoreCase(currentUsername)) ownVideos.put(item);
+                        if (item.optString("username", "").equalsIgnoreCase(currentUsername))
+                            ownVideos.put(item);
                     }
                 }
             } catch (Exception ignored) {}
@@ -868,52 +925,81 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 JSONObject counts = profileResult == null ? null : profileResult.optJSONObject("stats");
                 if (counts != null) {
-                    stats.setText(counts.optString("videos", "0") + " videos     " +
-                            counts.optString("followers", "0") + " followers     " +
-                            counts.optString("following", "0") + " following");
+                    stats.setText(counts.optString("videos", String.valueOf(videosResult.length())) +
+                            " videos     " + counts.optString("followers", "0") +
+                            " followers     " + counts.optString("following", "0") + " following");
                 } else if (error != null) {
-                    stats.setText("Profile info unavailable.");
+                    stats.setText(videosResult.length() + " videos     — followers     — following");
                 } else {
-                    stats.setText("Your profile");
+                    stats.setText(videosResult.length() + " videos     0 followers     0 following");
                 }
 
-                videosList.removeAllViews();
+                videosGrid.removeAllViews();
                 if (videosResult.length() == 0) {
-                    videosList.addView(text("You haven't posted any videos yet. Your published videos will appear here.", 14, muted));
-                } else {
-                    for (int i = 0; i < videosResult.length(); i++) {
-                        JSONObject item = videosResult.optJSONObject(i);
-                        if (item == null) continue;
-                        int videoId = item.optInt("id", -1);
-                        String caption = item.optString("caption", "").trim();
-                        if (caption.isEmpty()) caption = "Video post";
-                        TextView videoRow = text("▶   " + caption + "\n      Video #" + videoId, 15, white);
-                        videoRow.setPadding(dp(14), dp(13), dp(14), dp(13));
-                        videoRow.setBackground(shape(panel, 14));
-                        LinearLayout.LayoutParams rowParams = fullWidth();
-                        videosList.addView(videoRow, rowParams);
-                        videoRow.setOnClickListener(v -> {
-                            if (videoId < 0) {
-                                Toast.makeText(this, "This post has no video ID.", Toast.LENGTH_SHORT).show();
-                                return;
-                            }
+                    TextView empty = text("Your videos will appear here\n\nTap Create to post your first video.", 14, muted);
+                    empty.setGravity(Gravity.CENTER);
+                    empty.setPadding(dp(20), dp(42), dp(20), dp(42));
+                    videosGrid.addView(empty);
+                    return;
+                }
+
+                LinearLayout gridRow = null;
+                for (int i = 0; i < videosResult.length(); i++) {
+                    if (i % 3 == 0) {
+                        gridRow = new LinearLayout(this);
+                        gridRow.setOrientation(LinearLayout.HORIZONTAL);
+                        videosGrid.addView(gridRow, new LinearLayout.LayoutParams(-1, dp(156)));
+                    }
+                    JSONObject item = videosResult.optJSONObject(i);
+                    if (item == null) continue;
+                    final int videoId = item.optInt("id", -1);
+                    String caption = item.optString("caption", "Video");
+                    LinearLayout tile = new LinearLayout(this);
+                    tile.setOrientation(LinearLayout.VERTICAL);
+                    tile.setGravity(Gravity.CENTER);
+                    tile.setBackground(shape(Color.rgb(24, 24, 28), 4));
+                    LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(0, -1, 1);
+                    tileParams.setMargins(dp(2), dp(2), dp(2), dp(2));
+                    gridRow.addView(tile, tileParams);
+                    TextView play = text("▶", 28, white);
+                    play.setGravity(Gravity.CENTER);
+                    tile.addView(play);
+                    TextView title = text(caption.length() > 35 ? caption.substring(0, 32) + "..." : caption, 11, muted);
+                    title.setGravity(Gravity.CENTER);
+                    title.setPadding(dp(4), dp(4), dp(4), dp(4));
+                    tile.addView(title);
+                    tile.setOnClickListener(v -> {
+                        if (videoId >= 0) {
                             requestedVideoId = videoId;
                             showFeed(false);
-                        });
-                    }
+                        }
+                    });
+                }
+                int remainder = videosResult.length() % 3;
+                if (remainder != 0 && gridRow != null) {
+                    for (int j = remainder; j < 3; j++)
+                        gridRow.addView(new View(this), new LinearLayout.LayoutParams(0, -1, 1));
                 }
             });
         });
 
-        TextView switchAccounts = text("SWITCH ACCOUNT", 14, white);
-        switchAccounts.setGravity(Gravity.CENTER); switchAccounts.setBackground(shape(panel, 24));
-        LinearLayout.LayoutParams swp = new LinearLayout.LayoutParams(-1, dp(48)); swp.topMargin = dp(18);
-        content.addView(switchAccounts, swp); switchAccounts.setOnClickListener(v -> showAccountChooser());
-        TextView addAccount = text("ADD ACCOUNT", 14, white);
-        addAccount.setGravity(Gravity.CENTER); addAccount.setBackground(shape(panel, 24));
-        LinearLayout.LayoutParams aap = new LinearLayout.LayoutParams(-1, dp(48)); aap.topMargin = dp(8);
-        content.addView(addAccount, aap); addAccount.setOnClickListener(v -> showLogin());
-        TextView settings = text("⚙  SETTINGS AND PRIVACY", 15, white);
+        TextView switchAccounts = text("Switch account", 14, white);
+        switchAccounts.setGravity(Gravity.CENTER);
+        switchAccounts.setBackground(shape(panel, 24));
+        LinearLayout.LayoutParams swp = new LinearLayout.LayoutParams(-1, dp(46));
+        swp.topMargin = dp(18);
+        content.addView(switchAccounts, swp);
+        switchAccounts.setOnClickListener(v -> showAccountChooser());
+
+        TextView addAccount = text("Add account", 14, white);
+        addAccount.setGravity(Gravity.CENTER);
+        addAccount.setBackground(shape(panel, 24));
+        LinearLayout.LayoutParams aap = new LinearLayout.LayoutParams(-1, dp(46));
+        aap.topMargin = dp(8);
+        content.addView(addAccount, aap);
+        addAccount.setOnClickListener(v -> showLogin());
+
+        TextView settings = text("⚙  Settings and privacy", 15, white);
         settings.setGravity(Gravity.CENTER_VERTICAL);
         settings.setPadding(dp(16), 0, dp(16), 0);
         settings.setBackground(shape(panel, 16));
